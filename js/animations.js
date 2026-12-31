@@ -259,15 +259,19 @@ export function createCelebrationScene(canvas, photo, hasTypeface) {
       13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle)
     );
   }
-  function paintText(c, str, x, y, font, size, ink, opacity = 1, tracking = 0, style = "normal") {
+  function paintText(c, str, x, y, font, size, ink, opacity = 1, tracking = 0, maxWidth) {
     if (opacity <= 0 || !str) return;
     c.save();
     c.globalAlpha = clamp(opacity);
     c.fillStyle = ink;
-    c.font = style + " " + size + "px " + font + ", serif";
+    c.font = `normal ${size}px ${font}, serif`;
     c.textAlign = "center";
     c.textBaseline = "alphabetic";
     if (tracking && "letterSpacing" in c) c.letterSpacing = tracking + "px";
+    if (maxWidth !== undefined) {
+      const width = c.measureText(str).width;
+      if (width > maxWidth) c.font = `normal ${(size * maxWidth) / width}px ${font}, serif`;
+    }
     c.fillText(str, x, y);
     c.restore();
   }
@@ -275,7 +279,16 @@ export function createCelebrationScene(canvas, photo, hasTypeface) {
     const choices = previousState === "wait" ? coverTypefaces : celebrationTypefaces;
     return (choices[family] ??= hasTypeface(family) ? family : "Georgia");
   }
-  function title(str, y, size, font = "Saludo", alpha = 1, color = cream, tracking = -0.095) {
+  function title(
+    str,
+    y,
+    size,
+    font = "Saludo",
+    alpha = 1,
+    color = cream,
+    tracking = -0.095,
+    maxWidth,
+  ) {
     if (alpha <= 0) return;
     paintText(
       ctx,
@@ -287,6 +300,7 @@ export function createCelebrationScene(canvas, photo, hasTypeface) {
       color,
       alpha,
       tracking * sceneUnit,
+      maxWidth,
     );
   }
   function goldPaint(y1, y2, x = sceneWidth / 2) {
@@ -1003,7 +1017,16 @@ export function createCelebrationScene(canvas, photo, hasTypeface) {
     const line = 30.15;
     const scale = 0.91;
     if (titleOpacity > 0) rule(6.65, titleOpacity);
-    title(textos.escena.portada, 15.9 + subtitleOffset, 7.1, "Saludo", titleOpacity, cream, -0.18);
+    title(
+      textos.escena.portada,
+      15.9 + subtitleOffset,
+      7.1,
+      "Saludo",
+      titleOpacity,
+      cream,
+      -0.18,
+      sceneWidth * 0.9,
+    );
     assembleYear(age, line, scale);
     year(line, scale, coverProgress(age, [endOfYear - 0.35, endOfYear]));
     const reveal = coverProgress(age, portada.retrato);

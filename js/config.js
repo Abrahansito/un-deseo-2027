@@ -39,7 +39,6 @@ export const textos = {
   titulo,
   tituloIntro: "Cuenta regresiva de Año Nuevo",
   tituloPostal: `¡Feliz Año Nuevo ${anioNuevo}! Snoopy tiene una carta para ti.`,
-  zonaHoraria: "Medianoche en Perú",
   verCelebracion: "Ver la celebración",
   accesoCarta: "Abrir mi carta",
   saltarIntro: "Saltar intro",
@@ -91,7 +90,7 @@ export const textos = {
       `Faltan ${dias} días, ${horas} horas, ${minutos} minutos y ${segundos} segundos para el Año Nuevo en Perú.`,
   },
   escena: {
-    portada: "Un deseo para",
+    portada: "Un deseo para ti",
     despedida: `Adiós, ${anioAnterior}`,
     celebracion: "Feliz Año Nuevo",
     pedirDeseo: "Pide un deseo",
