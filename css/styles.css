@@ -343,6 +343,61 @@ button svg {
   font-family: var(--tipo-controles, Interfaz), system-ui, sans-serif;
   margin-top: clamp(11px, 1.6em, 18px);
 }
+#bloqueoPortada {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: clamp(9px, 1.45em, 16px);
+}
+.candado {
+  display: block;
+  width: clamp(20px, 2.8em, 29px);
+  height: auto;
+  color: var(--dorado);
+  filter: drop-shadow(0 0 8px #ffc87d65);
+  animation: respiraCandado 3.6s ease-in-out infinite;
+}
+@keyframes respiraCandado {
+  0%,
+  100% {
+    opacity: 0.83;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.07);
+  }
+}
+.detalleBloqueo {
+  max-width: 42ch;
+  color: #efd1ad;
+  font-size: clamp(12px, 1.45em, 16px);
+  line-height: 1.38;
+  text-wrap: balance;
+  text-shadow: 0 1px 8px #120a19;
+}
+#conexionSorpresa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 7px;
+  max-width: 100%;
+  margin-top: clamp(3px, 0.55em, 7px);
+  color: #f0cba4;
+  font-size: clamp(12px, 1.32em, 15px);
+  line-height: 1.35;
+}
+#reintentar {
+  color: var(--dorado);
+  text-decoration: underline;
+  text-underline-offset: 0.28em;
+  font-size: inherit;
+}
+#reintentar:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
 #espera {
   bottom: 0.6em;
 }
@@ -842,6 +897,9 @@ button svg {
   #portada {
     top: 68em;
   }
+  #bloqueoPortada {
+    margin-top: 7px;
+  }
   #acciones {
     top: 80em;
   }
@@ -880,6 +938,9 @@ button svg {
   #portada {
     top: 67em;
   }
+  #portada:has(#conexionSorpresa:not([hidden])) {
+    top: 62em;
+  }
   #portada.despues {
     top: 72em;
   }
@@ -892,6 +953,12 @@ button svg {
   #reloj {
     padding: 2px 6px;
     margin-top: 3px;
+  }
+  #bloqueoPortada {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
   }
   .ventanaTiempo b {
     font-size: 19px;

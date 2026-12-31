@@ -1,30 +1,26 @@
 import { configuracion, textos } from "./config.js";
 
-export function createCountdown(timer, fields, dayField, openedAt) {
+export function createCountdown(timer, fields, dayField) {
   const midnight = Date.parse(configuracion.medianoche);
   const { cambioDeAnio, mostrarPostal } = configuracion.intro;
   const liveStart = midnight - cambioDeAnio * 1000;
   const liveEnd = liveStart + mostrarPostal * 1000;
-  let liveHandled = openedAt >= liveEnd;
+  let liveHandled;
   let lastSeconds = -1;
 
-  function isBeforeMidnight(now) {
-    return now < midnight;
+  function hasReachedMidnight(now) {
+    return now !== null && now >= midnight;
   }
 
-  function isLiveDue(now) {
-    return !liveHandled && now >= liveStart;
+  function observeFirstSample(now) {
+    if (now !== null) liveHandled ??= hasReachedMidnight(now);
   }
 
-  // El evento en vivo tiene prioridad sobre el adelanto y se consume una sola vez.
+  // Solo las visitas verificadas antes de medianoche se incorporan al evento en vivo.
   function takeLiveEvent(now) {
-    if (!isLiveDue(now)) return null;
+    if (liveHandled !== false || now === null || now < liveStart) return null;
     liveHandled = true;
     return { start: liveStart, playIntro: now <= liveEnd };
-  }
-
-  function reset() {
-    lastSeconds = -1;
   }
 
   function render(now, animate) {
@@ -62,5 +58,5 @@ export function createCountdown(timer, fields, dayField, openedAt) {
     timer.setAttribute("aria-label", textos.anuncios.faltan(...values));
   }
 
-  return { isBeforeMidnight, isLiveDue, takeLiveEvent, render, reset };
+  return { hasReachedMidnight, observeFirstSample, takeLiveEvent, render };
 }

@@ -1,14 +1,3 @@
-// Edita el saludo, los párrafos, la despedida y la firma de la carta.
-export const carta = {
-  saludo: "Para ti,",
-  parrafos: [
-    "Si pudiera guardar algo del 2026 en este sobre, serían todas las veces que me hiciste reír.",
-    "Para el 2027 te deseo días tranquilos, buenas noticias y muchos ratitos juntos, de esos que se nos hacen cortos.",
-  ],
-  despedida: "Con cariño,",
-  firma: "Abraham",
-};
-
 const anio = 2027;
 const anioAnterior = String(anio - 1);
 const anioNuevo = String(anio);
@@ -16,7 +5,7 @@ const titulo = `Un deseo para ${anioNuevo}`;
 const duracionPortada = 3.8;
 
 export const configuracion = {
-  // La medianoche en Perú corresponde a UTC−05:00.
+  // Medianoche en America/Lima (UTC−05:00).
   medianoche: `${anioNuevo}-01-01T00:00:00-05:00`,
   anioAnterior,
   anioNuevo,
@@ -51,18 +40,25 @@ export const textos = {
   tituloIntro: "Cuenta regresiva de Año Nuevo",
   tituloPostal: `¡Feliz Año Nuevo ${anioNuevo}! Snoopy tiene una carta para ti.`,
   zonaHoraria: "Medianoche en Perú",
-  vistaPrevia: "Ver adelanto",
   verCelebracion: "Ver la celebración",
   accesoCarta: "Abrir mi carta",
   saltarIntro: "Saltar intro",
   abrirSobre: "Abrir la carta que lleva Snoopy",
   abrirCarta: "Abrir la carta",
   releerCarta: "Volver a leer",
-  volverAlReloj: "Volver al reloj",
   repetir: "Repetir",
   cerrarCarta: "Cerrar carta",
   fechaCarta: `1 DE ENERO DE ${anioNuevo}`,
   pedirDeseo: "Pedir un deseo",
+  bloqueo: {
+    mensaje: "Hay cosas bonitas que merecen esperar hasta las doce.",
+    detalle: "Esta sorpresa se abrirá cuando comience el 2027.",
+    esperandoHora: "Esperando la hora de Perú.",
+    esperandoCarta: "La carta se abrirá al confirmar la hora de Perú.",
+    error: "No pudimos confirmar la hora de Perú.",
+    verificando: "Confirmando la hora de Perú…",
+    reintentar: "Reintentar conexión",
+  },
   momentos: {
     antes: "Una última sorpresa antes de las doce.",
     celebracion: "Ha llegado un nuevo comienzo.",
@@ -75,7 +71,6 @@ export const textos = {
     enviar: "Enviar mi deseo",
     cancelar: "Volver a la postal",
     tituloFinal: "Que se cumpla tu deseo",
-    dedicatoriaFinal: "Que este 2027 nos regale más momentos que queramos guardar.",
   },
   musica: {
     activar: "Activar música",
@@ -88,6 +83,7 @@ export const textos = {
   },
   anuncios: {
     postal: "¡Feliz Año Nuevo! Tienes una carta.",
+    postalBloqueada: "¡Feliz Año Nuevo!",
     medianoche: "Ya empieza el Año Nuevo en Perú.",
     celebracion: "Comienza la celebración.",
     deseo: "Has pedido un deseo.",

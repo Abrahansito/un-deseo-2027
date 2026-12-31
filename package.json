@@ -1,0 +1,9 @@
+{
+  "name": "un-deseo-2027",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/servidor-local.js",
+    "test": "node --test"
+  }
+}
