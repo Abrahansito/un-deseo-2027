@@ -1,85 +1,307 @@
 <!doctype html>
 <html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d0b1b">
-<title>Un deseo para 2027</title>
-<link rel="stylesheet" href="./css/styles.css">
-<script type="module" src="./js/main.js"></script>
-</head>
-<body>
-<main id="escena">
-  <canvas id="sky" aria-hidden="true"></canvas>
-  <img id="snoopy" src="./assets/images/snoopy.webp" width="1200" height="630" alt="" hidden>
-  <div id="controles">
-    <button class="icono" id="musica" type="button" title="Activar música" aria-label="Activar música" aria-pressed="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="soundOn" d="M16 8c2 2 2 6 0 8m3-11c4 4 4 10 0 14"/><path class="soundOff" d="M16.2 9.5l5 5m0-5-5 5"/>
-      </svg>
-    </button>
-    <button class="icono" id="control" type="button" title="Reducir movimiento" aria-label="Reducir movimiento">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="pause" d="M6 6a1.45 1.45 0 0 1 3 0v12a1.45 1.45 0 0 1-3 0zM15 6a1.45 1.45 0 0 1 3 0v12a1.45 1.45 0 0 1-3 0z"/><path class="play" d="M6.5 4a1 1 0 0 1 1.5-.87l13 8a1 1 0 0 1 0 1.74l-13 8a1 1 0 0 1-1.5-.87z"/></svg>
-    </button>
-  </div>
-  <section id="composicion">
-    <h1 class="soloLectura" id="titulo">Un deseo para 2027</h1>
-    <div id="portada" hidden>
-      <div id="faltan">
-        <div class="fechaLocal"></div>
-        <div id="reloj" role="timer">
-          <span><b id="dias">00</b> d</span><i>:</i>
-          <span><b id="horas">00</b> h</span><i>:</i>
-          <span><b id="minutos">00</b> min</span><i>:</i>
-          <span><b id="segundos">00</b> s</span>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0b1b" />
+    <title>Un deseo para 2027</title>
+    <meta
+      name="description"
+      content="Una pequeña sorpresa para comenzar un año lleno de nuevos sueños."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_PE" />
+    <meta property="og:url" content="https://un-deseo-2027.vercel.app/" />
+    <meta property="og:title" content="Un deseo para 2027" />
+    <meta
+      property="og:description"
+      content="Una pequeña sorpresa para comenzar un año lleno de nuevos sueños."
+    />
+    <meta
+      property="og:image"
+      content="https://un-deseo-2027.vercel.app/assets/images/postal-2027.jpg"
+    />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Snoopy con un ramo de flores bajo un cielo estrellado y el saludo Un deseo para 2027."
+    />
+    <link rel="canonical" href="https://un-deseo-2027.vercel.app/" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./assets/images/estrella.png" />
+    <link
+      rel="preload"
+      href="./assets/fonts/bodoni-moda.woff"
+      as="font"
+      type="font/woff"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="./assets/fonts/cormorant-garamond.woff"
+      as="font"
+      type="font/woff"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./css/styles.css" />
+    <script type="module" src="./js/main.js"></script>
+  </head>
+  <body>
+    <main id="escena">
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <img
+        id="snoopy"
+        src="./assets/images/snoopy.webp"
+        width="1200"
+        height="630"
+        alt=""
+        fetchpriority="high"
+        hidden
+      />
+      <div id="controles">
+        <button
+          class="icono"
+          id="musica"
+          type="button"
+          title="Activar música"
+          aria-label="Activar música"
+          aria-pressed="false"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.55"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path class="soundOn" d="M16 8c2 2 2 6 0 8m3-11c4 4 4 10 0 14" />
+            <path class="soundOff" d="M16.2 9.5l5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button
+          class="icono"
+          id="control"
+          type="button"
+          title="Reducir movimiento"
+          aria-label="Reducir movimiento"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path
+              class="pause"
+              d="M6 6a1.45 1.45 0 0 1 3 0v12a1.45 1.45 0 0 1-3 0zM15 6a1.45 1.45 0 0 1 3 0v12a1.45 1.45 0 0 1-3 0z"
+            />
+            <path
+              class="play"
+              d="M6.5 4a1 1 0 0 1 1.5-.87l13 8a1 1 0 0 1 0 1.74l-13 8a1 1 0 0 1-1.5-.87z"
+            />
+          </svg>
+        </button>
+      </div>
+      <section id="composicion">
+        <h1 class="soloLectura" id="titulo">Un deseo para 2027</h1>
+        <div id="bienvenida" aria-hidden="true">
+          <span>Un deseo para</span><strong>2027</strong>
+        </div>
+        <div id="portada">
+          <p id="mensajePortada">Una última sorpresa antes de las doce.</p>
+          <div id="faltan">
+            <div class="fechaLocal">Medianoche en Perú</div>
+            <div id="reloj" role="timer">
+              <span class="unidadTiempo" id="campoDias" aria-hidden="true" hidden
+                ><span class="ventanaTiempo"><b id="dias">00</b></span
+                ><small>Días</small></span
+              >
+              <span class="unidadTiempo" aria-hidden="true"
+                ><span class="ventanaTiempo"><b id="horas">00</b></span
+                ><small>Horas</small></span
+              >
+              <span class="unidadTiempo" aria-hidden="true"
+                ><span class="ventanaTiempo"><b id="minutos">00</b></span
+                ><small>Minutos</small></span
+              >
+              <span class="unidadTiempo" aria-hidden="true"
+                ><span class="ventanaTiempo"><b id="segundos">00</b></span
+                ><small>Segundos</small></span
+              >
+            </div>
+          </div>
+          <button type="button" class="boton" id="ver">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M6.5 4.9A1.4 1.4 0 0 1 8.6 3.7l12 7.1a1.4 1.4 0 0 1 0 2.4l-12 7.1a1.4 1.4 0 0 1-2.1-1.2Z"
+              />
+            </svg>
+            <span id="nombre">Ver adelanto</span>
+          </button>
+          <button class="enlace" id="directo" hidden></button>
+        </div>
+        <p id="mensajeCelebracion" hidden></p>
+        <div id="espera" hidden><button type="button" class="enlace" id="saltar"></button></div>
+        <div id="postal" hidden>
+          <button
+            id="sobre"
+            type="button"
+            aria-label="Abrir la carta que lleva Snoopy"
+            aria-haspopup="dialog"
+            aria-controls="carta"
+          ></button>
+          <div id="acciones">
+            <button
+              class="boton"
+              id="abrir"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="carta"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="4.6" width="20" height="14.8" rx="2.4" />
+                <path d="M3 6l7.5 6c.9.7 2.1.7 3 0L21 6" />
+              </svg>
+              <span id="abrirTexto"></span>
+            </button>
+            <div id="nav">
+              <button class="enlace" id="volver" type="button"></button
+              ><button type="button" class="enlace" id="inicio"></button>
+            </div>
+          </div>
+        </div>
+        <section id="ritual" aria-labelledby="guiaDeseo" hidden>
+          <h2 id="guiaDeseo"></h2>
+          <button id="estrella" type="button" aria-describedby="ayudaDeseo">
+            <span class="anilloDeseo" aria-hidden="true"></span>
+            <span class="luzEstrella" aria-hidden="true"></span>
+            <span class="figuraEstrella" aria-hidden="true"></span>
+          </button>
+          <span
+            id="cargaDeseo"
+            class="soloLectura"
+            role="progressbar"
+            aria-label="Progreso del deseo"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          ></span>
+          <p id="ayudaDeseo"></p>
+          <div class="accionesDeseo">
+            <button class="boton" type="button" id="enviarDeseo"></button>
+            <button class="enlace" type="button" id="cancelarDeseo"></button>
+          </div>
+        </section>
+        <div id="deseoFinal" hidden>
+          <p id="tituloDeseoFinal"></p>
+          <p id="dedicatoriaFinal"></p>
+        </div>
+        <span id="anuncio" class="soloLectura" role="status" aria-live="polite"></span>
+      </section>
+      <div id="aviso" role="status" hidden></div>
+    </main>
+    <audio id="pista" preload="metadata" playsinline src="./assets/audio/celebracion.mp3"></audio>
+    <dialog id="carta" aria-labelledby="saludo">
+      <button type="button" id="cerrar" autofocus aria-label="Cerrar carta">
+        <svg
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+          stroke-linecap="round"
+        >
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      </button>
+      <div id="vueloSobre" aria-hidden="true" hidden>
+        <div id="sobreAnimado">
+          <div class="dorsoSobre"></div>
+          <div id="pliego"></div>
+          <div class="frenteSobre"></div>
+          <div id="solapa">
+            <div class="caraSolapa"></div>
+            <span id="sello">✦</span>
+          </div>
         </div>
       </div>
-      <button type="button" class="boton" id="ver">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 4.9A1.4 1.4 0 0 1 8.6 3.7l12 7.1a1.4 1.4 0 0 1 0 2.4l-12 7.1a1.4 1.4 0 0 1-2.1-1.2Z"/></svg>
-        <span id="nombre"></span>
-      </button>
-      <button class="enlace" id="directo" hidden></button>
-    </div>
-    <div id="espera" hidden><button type="button" class="enlace" id="saltar"></button></div>
-    <div id="postal" hidden>
-      <button id="sobre" type="button" aria-label="Abrir la carta que lleva Snoopy" aria-haspopup="dialog" aria-controls="carta"></button>
-      <div id="acciones">
-        <button class="boton" id="abrir" type="button" aria-haspopup="dialog" aria-controls="carta">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4.6" width="20" height="14.8" rx="2.4"/><path d="M3 6l7.5 6c.9.7 2.1.7 3 0L21 6"/></svg>
-          <span id="abrirTexto"></span>
+      <div class="cartaInterior">
+        <article id="papel">
+          <div class="fecha"></div>
+          <h2 id="saludo"></h2>
+          <div id="texto"></div>
+          <div class="firma"><span id="despedida"></span><strong id="firma"></strong></div>
+          <svg
+            class="flores"
+            viewBox="0 0 136 152"
+            aria-hidden="true"
+            fill="none"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <defs>
+              <g id="margarita" stroke="#aa7530" stroke-width="1.05">
+                <g id="petalo">
+                  <path d="M-1-4Q-10-24 -2-24Q5-25 1-4" fill="#ffefd0" />
+                  <path d="M-1-20L0-5" opacity=".5" />
+                </g>
+                <use href="#petalo" transform="rotate(30)" />
+                <use href="#petalo" transform="rotate(60)" />
+                <use href="#petalo" transform="rotate(90)" />
+                <use href="#petalo" transform="rotate(120)" />
+                <use href="#petalo" transform="rotate(150)" />
+                <use href="#petalo" transform="rotate(180)" />
+                <use href="#petalo" transform="rotate(210)" />
+                <use href="#petalo" transform="rotate(240)" />
+                <use href="#petalo" transform="rotate(270)" />
+                <use href="#petalo" transform="rotate(300)" />
+                <use href="#petalo" transform="rotate(330)" />
+                <circle r="6" fill="#edb94f" />
+                <path d="M0 -3l1 1M-4 0l1 1m3 1 1 1m2-4 1 1" />
+              </g>
+            </defs>
+            <g stroke="#8c8951" stroke-width="1.4">
+              <path
+                d="M47 148Q44 110 58 80T85 30M51 129Q40 73 29 69M44 143Q59 100 103 86M49 136Q48 99 45 48"
+              />
+              <path
+                d="M55 114Q51 89 83 70Q79 94 55 114ZM42 118Q27 117 15 94Q33 100 42 118ZM46 80Q30 66 41 29Q52 43 46 80ZM67 72Q90 47 111 51Q74 72 67 72Z"
+                fill="#d2d0a2"
+              />
+              <path
+                d="M48 132L79 132Q86 109 47 125Q17 105 21 124T49 124Q59 128 64 151"
+                stroke="#bb673e"
+              />
+            </g>
+            <use href="#margarita" transform="translate(84 31) rotate(14) scale(1.1)" />
+            <use href="#margarita" transform="translate(26 66) rotate(30) scale(.76)" />
+            <use href="#margarita" transform="translate(103 85) rotate(-26) scale(.82)" />
+          </svg>
+        </article>
+        <button class="boton" id="pedir" type="button">
+          <svg
+            width="23"
+            height="23"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M11 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9zM19 2v6m-3-3h6M5 3v4M3 5h4" />
+          </svg>
+          <span id="textoPedir"></span>
         </button>
-        <div id="nav"><button class="enlace" id="volver" type="button"></button><button type="button" class="enlace" id="inicio"></button></div>
       </div>
-    </div>
-    <span id="anuncio" class="soloLectura" role="status" aria-live="polite"></span>
-  </section>
-  <div id="aviso" role="status" hidden></div>
-</main>
-<audio id="pista" preload="auto" playsinline src="./assets/audio/celebracion.mp3"></audio>
-<dialog id="carta" aria-labelledby="saludo">
-  <article id="papel">
-    <button type="button" id="cerrar" autofocus aria-label="Cerrar carta"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    <div class="fecha"></div>
-    <h2 id="saludo"></h2>
-    <div id="texto"></div>
-    <div class="firma"><span id="despedida"></span><strong id="firma"></strong></div>
-    <svg class="flores" viewBox="0 0 136 152" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
-      <defs>
-        <g id="margarita" stroke="#aa7530" stroke-width="1.05">
-          <g id="petalo"><path d="M-1-4Q-10-24 -2-24Q5-25 1-4" fill="#ffefd0"/><path d="M-1-20L0-5" opacity=".5"/></g>
-          <use href="#petalo" transform="rotate(30)"/><use href="#petalo" transform="rotate(60)"/><use href="#petalo" transform="rotate(90)"/><use href="#petalo" transform="rotate(120)"/><use href="#petalo" transform="rotate(150)"/><use href="#petalo" transform="rotate(180)"/><use href="#petalo" transform="rotate(210)"/><use href="#petalo" transform="rotate(240)"/><use href="#petalo" transform="rotate(270)"/><use href="#petalo" transform="rotate(300)"/><use href="#petalo" transform="rotate(330)"/>
-          <circle r="6" fill="#edb94f"/><path d="M0 -3l1 1M-4 0l1 1m3 1 1 1m2-4 1 1"/>
-        </g>
-      </defs>
-      <g stroke="#8c8951" stroke-width="1.4"><path d="M47 148Q44 110 58 80T85 30M51 129Q40 73 29 69M44 143Q59 100 103 86M49 136Q48 99 45 48"/>
-      <path d="M55 114Q51 89 83 70Q79 94 55 114ZM42 118Q27 117 15 94Q33 100 42 118ZM46 80Q30 66 41 29Q52 43 46 80ZM67 72Q90 47 111 51Q74 72 67 72Z" fill="#d2d0a2"/>
-      <path d="M48 132L79 132Q86 109 47 125Q17 105 21 124T49 124Q59 128 64 151" stroke="#bb673e"/></g>
-      <use href="#margarita" transform="translate(84 31) rotate(14) scale(1.1)"/><use href="#margarita" transform="translate(26 66) rotate(30) scale(.76)"/><use href="#margarita" transform="translate(103 85) rotate(-26) scale(.82)"/>
-    </svg>
-  </article>
-  <button class="boton" id="pedir" type="button">
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M11 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9zM19 2v6m-3-3h6M5 3v4M3 5h4"/></svg>
-  </button>
-</dialog>
-</body>
+    </dialog>
+  </body>
 </html>

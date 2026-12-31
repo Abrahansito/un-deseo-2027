@@ -1,6 +1,6 @@
 import { configuracion, textos } from "./config.js";
 
-export function createCountdown(timer, fields, openedAt) {
+export function createCountdown(timer, fields, dayField, openedAt) {
   const midnight = Date.parse(configuracion.medianoche);
   const { cambioDeAnio, mostrarPostal } = configuracion.intro;
   const liveStart = midnight - cambioDeAnio * 1000;
@@ -27,9 +27,10 @@ export function createCountdown(timer, fields, openedAt) {
     lastSeconds = -1;
   }
 
-  function render(now) {
+  function render(now, animate) {
     const left = Math.max(0, Math.ceil((midnight - now) / 1000));
     if (left === lastSeconds) return;
+    const animateTick = animate && lastSeconds - left === 1;
     lastSeconds = left;
 
     const values = [
@@ -39,8 +40,24 @@ export function createCountdown(timer, fields, openedAt) {
       left % 60,
     ];
 
+    const hasDays = values[0] > 0;
+    dayField.hidden = !hasDays;
+    timer.classList.toggle("conDias", hasDays);
     fields.forEach((field, index) => {
-      field.textContent = String(values[index]).padStart(2, "0");
+      const value = String(values[index]).padStart(2, "0");
+      if (value === field.textContent) return;
+
+      field.getAnimations?.().forEach((animation) => animation.cancel());
+      field.textContent = value;
+      if (animateTick) {
+        field.animate?.(
+          [
+            { translate: "0 85%", opacity: 0.18 },
+            { translate: "0 0", opacity: 1 },
+          ],
+          { duration: 290, easing: "cubic-bezier(.2,.7,.28,1)" },
+        );
+      }
     });
     timer.setAttribute("aria-label", textos.anuncios.faltan(...values));
   }

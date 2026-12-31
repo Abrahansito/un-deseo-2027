@@ -1,53 +1,77 @@
-import { animateLetter, createCelebrationScene } from "./animations.js";
+import { createCelebrationScene } from "./animations.js";
+import { createSoundtrack } from "./audio.js";
 import { carta, configuracion, textos } from "./config.js";
 import { createCountdown } from "./countdown.js";
+import { createLetter } from "./letter.js";
+import { createWishGesture } from "./wish.js";
 
 const openedAt = Date.now();
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const scene = byId("escena");
-const sky = byId("sky");
+const canvas = byId("sky");
 const photo = byId("snoopy");
-const audio = byId("pista");
-const musicButton = byId("musica");
-const motionButton = byId("control");
+const composition = byId("composicion");
+const cover = byId("portada");
+const celebrationMessage = byId("mensajeCelebracion");
 const dialog = byId("carta");
-const paper = byId("papel");
 const envelope = byId("sobre");
 const openButton = byId("abrir");
-const openLabel = byId("abrirTexto");
-const wishButton = byId("pedir");
-const announcement = byId("anuncio");
 const previewButton = byId("ver");
-const { cambioDeAnio, mostrarPostal } = configuracion.intro;
-const stage = createCelebrationScene(sky, photo);
+const wishButton = byId("pedir");
+const ritual = byId("ritual");
+const star = byId("estrella");
+const finalWish = byId("deseoFinal");
+const musicButton = byId("musica");
+const motionButton = byId("control");
+const announcement = byId("anuncio");
+
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+const compactPointer = matchMedia("(pointer: coarse)");
+const { inicioCuenta, cambioDeAnio, mostrarPostal } = configuracion.intro;
+const coverDuration = configuracion.portada.duracion;
+const stage = createCelebrationScene(canvas, photo);
 const countdown = createCountdown(
   byId("reloj"),
   ["dias", "horas", "minutos", "segundos"].map(byId),
+  byId("campoDias"),
   openedAt,
 );
-const stateTitles = {
-  wait: textos.titulo,
-  intro: textos.tituloIntro,
-  card: textos.tituloPostal,
-};
+const soundtrack = createSoundtrack(byId("pista"), updateAudioControl);
+const letter = createLetter(
+  dialog,
+  wishButton,
+  () => reducedMotion,
+  (open) => {
+    root.classList.toggle("carta-abierta", open);
+    soundtrack.duck(open);
+    lastStillFrame = "";
+  },
+);
+const gesture = createWishGesture(star, byId("cargaDeseo"), sendWish);
+const stateTitles = { wait: textos.titulo, intro: textos.tituloIntro, card: textos.tituloPostal };
 
-let reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let state = "wait";
+let reducedMotion = motionPreference.matches;
+let chosenMotion;
 let isPreview = false;
 let isLive = false;
 let introStartedAt = 0;
-let audioEnabled = false;
-let audioDeclined = false;
-let audioAttempt = 0;
-let lastAudioCheck = 0;
-let letterOpening;
-let priorFocus;
+let introMessage = textos.momentos.antes;
+let coverStartedAt = 0;
+let coverPlayed = false;
+let artReady = false;
+let wishPhase = "idle";
+let wishStartedAt = 0;
+let wishOrigin;
+let audioNoticeTimer;
+let resizeRequested = null;
+let lastStillFrame = "";
 let frame = 0;
-let lastFrame = 0;
-let lastQuietPhase = -1;
-let loaded = false;
-let wishStart = null;
+let lastStep = -Infinity;
+let lastFrame;
+let slowFrames = 0;
+let lowerDetail = false;
 
 function fillContent() {
   document.title = textos.titulo;
@@ -59,17 +83,26 @@ function fillContent() {
   byId("inicio").textContent = textos.repetir;
   envelope.setAttribute("aria-label", textos.abrirSobre);
   byId("cerrar").setAttribute("aria-label", textos.cerrarCarta);
-  wishButton.querySelector("svg").after(textos.pedirDeseo);
+  byId("textoPedir").textContent = textos.pedirDeseo;
 
   byId("saludo").textContent = carta.saludo;
   byId("despedida").textContent = carta.despedida;
   byId("firma").textContent = carta.firma;
-  const letterText = byId("texto");
+  const paragraphs = byId("texto");
   for (const text of carta.parrafos) {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
-    letterText.appendChild(paragraph);
+    paragraphs.appendChild(paragraph);
   }
+
+  celebrationMessage.textContent = textos.momentos.celebracion;
+  byId("guiaDeseo").textContent = textos.deseo.guia;
+  byId("ayudaDeseo").textContent = textos.deseo.ayuda;
+  star.setAttribute("aria-label", textos.deseo.estrella);
+  byId("enviarDeseo").textContent = textos.deseo.enviar;
+  byId("cancelarDeseo").textContent = textos.deseo.cancelar;
+  byId("tituloDeseoFinal").textContent = textos.deseo.tituloFinal;
+  byId("dedicatoriaFinal").textContent = textos.deseo.dedicatoriaFinal;
 }
 
 function announce(text) {
@@ -82,95 +115,71 @@ function setToggle(button, pressed, label) {
   button.setAttribute("aria-pressed", String(pressed));
 }
 
-function updateAudioControl() {
-  root.classList.toggle("sound", audioEnabled);
-  const label = audioEnabled ? textos.musica.silenciar : textos.musica.activar;
-  setToggle(musicButton, audioEnabled, label);
-}
-
-function seekAudio(seconds) {
-  try {
-    audio.currentTime = seconds % configuracion.musica.ciclo;
-  } catch {
-    // Algunos navegadores requieren que el audio esté listo para cambiar de posición.
-  }
-}
-
-function playAudio(seconds) {
-  const attempt = ++audioAttempt;
-  audio.volume = configuracion.musica.volumen;
-  if (seconds !== null) seekAudio(seconds);
-  audioEnabled = true;
-  updateAudioControl();
-
-  function failed() {
-    if (attempt !== audioAttempt) return;
-    audioEnabled = false;
-    updateAudioControl();
-    const notice = byId("aviso");
+function updateAudioControl(enabled = false, failed = false) {
+  root.classList.toggle("sound", enabled);
+  setToggle(musicButton, enabled, enabled ? textos.musica.silenciar : textos.musica.activar);
+  const notice = byId("aviso");
+  clearTimeout(audioNoticeTimer);
+  notice.hidden = !failed;
+  if (failed) {
     notice.textContent = textos.musica.aviso;
-    notice.hidden = false;
-    setTimeout(() => {
+    audioNoticeTimer = setTimeout(() => {
       notice.hidden = true;
     }, 3200);
   }
-
-  try {
-    audio.play()?.catch(failed);
-  } catch {
-    failed();
-  }
-}
-
-function stopAudio() {
-  ++audioAttempt;
-  audio.pause();
-  audioEnabled = false;
-  updateAudioControl();
 }
 
 function updateMotionControl() {
-  root.classList.toggle("quiet", reducedMotion);
-  const label = reducedMotion ? textos.movimiento.activar : textos.movimiento.reducir;
-  setToggle(motionButton, reducedMotion, label);
+  const next = chosenMotion ?? motionPreference.matches;
+  reducedMotion = next;
+  root.classList.toggle("quiet", next);
+  setToggle(motionButton, next, next ? textos.movimiento.activar : textos.movimiento.reducir);
+  if (next) {
+    byId("reloj")
+      .getAnimations({ subtree: true })
+      .forEach((animation) => animation.cancel());
+    letter.settleOpening();
+  }
+  if (artReady) resizeRequested = performance.now();
+  refresh();
 }
 
-function closeLetter() {
-  letterOpening?.cancel();
-  dialog.close();
-  priorFocus?.focus({ preventScroll: true });
+function updateCardControls() {
+  byId("postal").hidden = state !== "card" || wishPhase === "prompt";
+  envelope.hidden = wishPhase !== "idle";
+  byId("abrirTexto").textContent = wishPhase === "sent" ? textos.releerCarta : textos.abrirCarta;
 }
 
-function openLetter(trigger) {
-  if (dialog.open || state !== "card") return;
-  priorFocus = trigger;
-  const origin = (wishStart === null ? envelope : trigger).getBoundingClientRect();
-  dialog.showModal();
-  dialog.scrollTop = 0;
-  if (!reducedMotion) letterOpening = animateLetter(paper, wishButton, origin);
+function updateCover(now) {
+  const before = countdown.isBeforeMidnight(now);
+  cover.classList.toggle("despues", !before);
+  byId("mensajePortada").textContent = before ? textos.momentos.antes : textos.momentos.despues;
+  byId("faltan").hidden = !before;
+  byId("directo").hidden = before;
+  byId("nombre").textContent = before ? textos.vistaPrevia : textos.verCelebracion;
+  countdown.reset();
 }
 
-function setState(next) {
-  if (dialog.open) closeLetter();
+function setState(next, now) {
+  if (dialog.open) letter.close({ immediate: true, restoreFocus: false });
+  if (state === "wait" && next !== "wait") {
+    coverPlayed = true;
+    root.classList.remove("portada-cine");
+  }
   state = next;
-  wishStart = null;
-  lastQuietPhase = -1;
-  const cover = byId("portada");
+  wishPhase = "idle";
+  wishOrigin = undefined;
+  gesture.reset();
+  ritual.hidden = true;
+  finalWish.hidden = true;
+  lastStillFrame = "";
   cover.hidden = state !== "wait";
   byId("espera").hidden = state !== "intro" || isLive;
-  byId("postal").hidden = state !== "card";
-  envelope.hidden = false;
-  openLabel.textContent = textos.abrirCarta;
+  celebrationMessage.hidden = true;
+  updateCardControls();
   byId("titulo").textContent = stateTitles[next];
 
-  if (next === "wait") {
-    const before = countdown.isBeforeMidnight(Date.now());
-    cover.classList.toggle("despues", !before);
-    byId("faltan").hidden = !before;
-    byId("directo").hidden = before;
-    byId("nombre").textContent = before ? textos.vistaPrevia : textos.verCelebracion;
-    countdown.reset();
-  }
+  if (next === "wait") updateCover(now);
   if (next === "card") {
     byId("volver").hidden = !isPreview;
     announce(textos.anuncios.postal);
@@ -185,40 +194,72 @@ function enterIntro(now, liveStart = null) {
   isLive = liveStart !== null;
   isPreview = !isLive && countdown.isBeforeMidnight(now);
   introStartedAt = liveStart ?? now;
-  setState("intro");
-  if (audioEnabled || (!isLive && !audioDeclined)) playAudio(introProgress());
+  introMessage = countdown.isBeforeMidnight(now)
+    ? textos.momentos.antes
+    : isLive
+      ? textos.momentos.celebracion
+      : textos.momentos.despues;
+  setState("intro", now);
+  if (!isLive || soundtrack.enabled) soundtrack.play(introProgress(now));
   announce(isLive ? textos.anuncios.medianoche : textos.anuncios.celebracion);
 }
 
-function paintScene(now, seconds, force) {
-  const wishAge =
-    wishStart === null ? -1 : reducedMotion ? 3 : Math.max(0, (now - wishStart) / 1000);
-  if (wishAge >= 2.24 && announcement.textContent !== textos.anuncios.deseoCumplido) {
-    announce(textos.anuncios.deseoCumplido);
-  }
-
-  const phase =
-    state === "intro"
-      ? Math.floor(seconds + 0.700001)
-      : state === "card"
-        ? wishAge >= 0
-          ? 82
-          : 80
-        : 74;
-  if (reducedMotion && phase === lastQuietPhase && !force) return;
-  lastQuietPhase = phase;
-
-  let time = seconds;
-  if (state === "card") time = Math.max(mostrarPostal, seconds);
-  if (state === "intro" && reducedMotion) {
-    time = seconds < 3.3 ? 1.5 : seconds < cambioDeAnio ? Math.min(12.92, seconds) : mostrarPostal;
-  }
-  stage.paint(state, time, (now - openedAt) / 1000, wishAge);
+function showCard(now) {
+  introStartedAt = now - mostrarPostal * 1000;
+  setState("card", now);
 }
 
-function step(now = Date.now(), force = false) {
-  if (!loaded) return;
+function renderScene(now, seconds, holdProgress, force) {
+  const wishAge =
+    wishPhase !== "sent" ? -1 : reducedMotion ? 3 : Math.max(0, (now - wishStartedAt) / 1000);
+  if (wishAge >= configuracion.deseo.mostrarDedicatoria && finalWish.hidden) {
+    finalWish.hidden = false;
+    announce(textos.deseo.tituloFinal);
+  }
+  if (!artReady) return;
 
+  let coverAge = coverDuration;
+  if (state === "wait" && !coverPlayed && !reducedMotion) {
+    coverAge = Math.max(0, (now - coverStartedAt) / 1000);
+    if (coverAge >= coverDuration) {
+      coverPlayed = true;
+      root.classList.remove("portada-cine");
+    }
+  }
+
+  const clockDigit = Math.ceil(cambioDeAnio - seconds - 1e-6);
+  const phase =
+    state === "intro" && seconds < cambioDeAnio
+      ? seconds < inicioCuenta
+        ? "opening"
+        : clockDigit
+      : state;
+  const still = [phase, wishPhase, dialog.open].join("/");
+  if (reducedMotion && still === lastStillFrame && !force) return;
+  lastStillFrame = still;
+
+  let paintTime = seconds;
+  if (state === "card") paintTime = Math.max(mostrarPostal, seconds);
+  if (state === "intro" && reducedMotion) {
+    paintTime =
+      seconds < inicioCuenta
+        ? 1.5
+        : seconds < cambioDeAnio
+          ? Math.min(12.92, seconds)
+          : mostrarPostal;
+  }
+  stage.paint(state, paintTime, (now - openedAt) / 1000, {
+    coverAge,
+    letterOpen: dialog.open,
+    prompt: wishPhase === "prompt",
+    introMessage,
+    wishAge,
+    wishOrigin,
+    holdProgress,
+  });
+}
+
+function step(now, frameTime, force = false) {
   const liveEvent = countdown.takeLiveEvent(now);
   if (liveEvent?.playIntro) {
     enterIntro(now, liveEvent.start);
@@ -226,74 +267,163 @@ function step(now = Date.now(), force = false) {
     isLive = true;
     isPreview = false;
     introStartedAt = liveEvent.start;
-    setState("card");
-    if (audioEnabled) playAudio(cambioDeAnio);
+    setState("card", now);
+    if (soundtrack.enabled) soundtrack.play(cambioDeAnio);
   }
 
-  if (state === "wait" && countdown.isBeforeMidnight(now)) countdown.render(now);
   const seconds = introProgress(now);
-  if (state === "intro" && seconds >= mostrarPostal - 1e-6) setState("card");
-
-  if (state === "intro" && audioEnabled && !audio.paused && now - lastAudioCheck > 950) {
-    lastAudioCheck = now;
-    if (Math.abs(audio.currentTime - seconds) > 0.34) seekAudio(seconds);
+  if (state === "intro" && seconds >= mostrarPostal - 1e-6) setState("card", now);
+  if (state === "intro") {
+    if (seconds >= cambioDeAnio && celebrationMessage.hidden) {
+      celebrationMessage.hidden = false;
+      announce(textos.momentos.celebracion);
+    }
+    soundtrack.sync(seconds, now, force);
   }
-  paintScene(now, seconds, force);
+  if (state === "wait" && countdown.isBeforeMidnight(now)) {
+    countdown.render(now, !reducedMotion && !force);
+  }
+  if (artReady && resizeRequested !== null && (force || frameTime - resizeRequested >= 80)) {
+    resizeStage();
+    force = true;
+  }
+  soundtrack.update(frameTime);
+  const holdProgress = wishPhase === "prompt" ? gesture.update(frameTime) : 0;
+  renderScene(now, seconds, holdProgress, force);
+}
+
+function measureFrame(timestamp) {
+  const elapsed = timestamp - (lastFrame ?? timestamp);
+  lastFrame = timestamp;
+  if (lowerDetail || reducedMotion || !artReady || elapsed >= 160) return;
+  slowFrames = elapsed > 27 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+  if (slowFrames >= 11) {
+    lowerDetail = true;
+    stage.setDetail(0.7);
+  }
 }
 
 function runFrame(timestamp) {
-  if (document.hidden || !loaded) return;
-  if (timestamp - lastFrame >= (reducedMotion ? 85 : 30)) {
-    step();
-    lastFrame = timestamp;
+  frame = 0;
+  if (document.hidden) return;
+  measureFrame(timestamp);
+  const interval = reducedMotion && wishPhase !== "prompt" ? 84 : 29;
+  if (timestamp - lastStep >= interval) {
+    step(Date.now(), timestamp);
+    lastStep = timestamp;
   }
   frame = requestAnimationFrame(runFrame);
 }
 
-function resume() {
+function refresh() {
+  if (!document.hidden) step(Date.now(), performance.now(), true);
+}
+
+function onVisibility() {
   cancelAnimationFrame(frame);
-  if (document.hidden || !loaded) return;
-  step(Date.now(), true);
+  frame = 0;
+  lastStep = -Infinity;
+  lastFrame = undefined;
+  if (document.hidden) {
+    gesture.reset();
+    stage.setPointer();
+    soundtrack.settle();
+    return;
+  }
+  refresh();
   frame = requestAnimationFrame(runFrame);
 }
 
-function resizeScene() {
-  if (!loaded) return;
+function resizeStage() {
+  resizeRequested = null;
   const width = Math.max(1, scene.clientWidth);
   const height = Math.max(1, scene.clientHeight);
-  const pixels = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3400000 / (width * height)));
-  const unit = byId("composicion").getBoundingClientRect().height / 100;
-  stage.resize(width, height, pixels, unit, reducedMotion);
-  resume();
+  const compact =
+    compactPointer.matches || width < 650 || (navigator.hardwareConcurrency || 8) <= 4;
+  const pixels = Math.min(
+    compact ? 1.66 : 2,
+    window.devicePixelRatio || 1,
+    Math.sqrt(2950000 / (width * height)),
+  );
+  stage.resize(
+    width,
+    height,
+    pixels,
+    composition.getBoundingClientRect().height / 100,
+    reducedMotion,
+    compact,
+  );
+  if (wishPhase === "prompt") wishOrigin = starPosition();
 }
 
 function startPreview() {
   const now = Date.now();
   if (!countdown.isLiveDue(now)) enterIntro(now);
-  resume();
+  refresh();
 }
 
-function showCard(now) {
-  introStartedAt = now - mostrarPostal * 1000;
-  setState("card");
+function openLetter(trigger) {
+  if (state !== "card" || dialog.open || wishPhase === "prompt") return;
+  const origin = stage.getEnvelopeOrigin();
+  if (wishPhase === "idle") stage.flashBouquet((Date.now() - openedAt) / 1000);
+  letter.open(trigger, wishPhase === "idle" ? origin : undefined);
+}
+
+function starPosition() {
+  const bounds = scene.getBoundingClientRect();
+  const button = star.getBoundingClientRect();
+  return {
+    x: (button.left + button.width / 2 - bounds.left) / bounds.width,
+    y: (button.top + button.height / 2 - bounds.top) / bounds.height,
+  };
+}
+
+async function askWish() {
+  if (state !== "card" || !(await letter.close({ restoreFocus: false })) || state !== "card")
+    return;
+  wishPhase = "prompt";
+  gesture.reset();
+  finalWish.hidden = true;
+  ritual.hidden = false;
+  updateCardControls();
+  wishOrigin = starPosition();
+  star.focus({ preventScroll: true });
+  announce(textos.deseo.ayuda);
+}
+
+function sendWish() {
+  if (state !== "card" || wishPhase !== "prompt") return;
+  wishOrigin = starPosition();
+  wishPhase = "sent";
+  wishStartedAt = Date.now();
+  gesture.reset();
+  ritual.hidden = true;
+  updateCardControls();
+  announce(textos.anuncios.deseo);
+  openButton.focus({ preventScroll: true });
+}
+
+function cancelWish() {
+  if (wishPhase !== "prompt") return;
+  wishPhase = "idle";
+  gesture.reset();
+  ritual.hidden = true;
+  updateCardControls();
+  openButton.focus({ preventScroll: true });
 }
 
 function bindEvents() {
-  musicButton.addEventListener("click", () => {
-    if (audioEnabled) {
-      audioDeclined = true;
-      stopAudio();
-      return;
-    }
-    audioDeclined = false;
-    playAudio(state === "intro" ? introProgress() : null);
-  });
-
+  musicButton.addEventListener("click", () =>
+    soundtrack.toggle(state === "intro" ? introProgress() : null),
+  );
+  motionPreference.addEventListener("change", updateMotionControl);
   motionButton.addEventListener("click", () => {
-    reducedMotion = !reducedMotion;
-    if (wishStart !== null && reducedMotion) wishStart = Date.now() - 3000;
+    chosenMotion = !reducedMotion;
+    if (chosenMotion && state === "wait") {
+      coverPlayed = true;
+      root.classList.remove("portada-cine");
+    }
     updateMotionControl();
-    resizeScene();
   });
 
   previewButton.addEventListener("click", startPreview);
@@ -302,73 +432,86 @@ function bindEvents() {
     isPreview = false;
     isLive = false;
     showCard(Date.now());
-    if (!audioDeclined && !audioEnabled) playAudio(mostrarPostal);
-    resume();
+    if (!soundtrack.enabled) soundtrack.play(mostrarPostal);
+    refresh();
     openLetter(openButton);
   });
   byId("volver").addEventListener("click", () => {
-    if (countdown.isLiveDue(Date.now())) {
-      resume();
+    const now = Date.now();
+    if (countdown.isLiveDue(now)) {
+      refresh();
       return;
     }
     isLive = false;
     isPreview = false;
-    setState("wait");
-    resume();
+    setState("wait", now);
+    refresh();
     previewButton.focus({ preventScroll: true });
   });
   byId("saltar").addEventListener("click", () => {
     if (state !== "intro" || isLive) return;
     showCard(Date.now());
-    if (audioEnabled) seekAudio(mostrarPostal);
-    resume();
-    openButton.focus({ preventScroll: true });
+    if (soundtrack.enabled) soundtrack.seek(mostrarPostal);
+    refresh();
+    if (state === "card") openButton.focus({ preventScroll: true });
   });
 
-  for (const button of [envelope, openButton]) {
-    button.addEventListener("click", (event) => openLetter(event.currentTarget));
+  envelope.addEventListener("click", () => openLetter(envelope));
+  openButton.addEventListener("click", () => openLetter(openButton));
+  for (const event of ["pointerenter", "focus"]) {
+    envelope.addEventListener(event, () => stage.lightBouquet(true));
   }
-  byId("cerrar").addEventListener("click", closeLetter);
-  dialog.addEventListener("cancel", (event) => {
-    event.preventDefault();
-    closeLetter();
-  });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) closeLetter();
-  });
-  wishButton.addEventListener("click", () => {
-    closeLetter();
-    wishStart = Date.now();
-    envelope.hidden = true;
-    openLabel.textContent = textos.releerCarta;
-    announce(textos.anuncios.deseo);
-    openButton.focus({ preventScroll: true });
-    resume();
+  for (const event of ["pointerleave", "blur"]) {
+    envelope.addEventListener(event, () => stage.lightBouquet(false));
+  }
+  wishButton.addEventListener("click", askWish);
+  byId("enviarDeseo").addEventListener("click", sendWish);
+  byId("cancelarDeseo").addEventListener("click", cancelWish);
+  ritual.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") cancelWish();
   });
 
-  sky.addEventListener("click", (event) => {
-    if (reducedMotion || state === "intro" || dialog.open) return;
+  scene.addEventListener(
+    "pointermove",
+    (event) => {
+      if (reducedMotion || event.pointerType !== "mouse") return;
+      stage.setPointer({
+        x: (event.clientX / scene.clientWidth - 0.5) * 2,
+        y: (event.clientY / scene.clientHeight - 0.5) * 2,
+      });
+    },
+    { passive: true },
+  );
+  scene.addEventListener("pointerleave", () => stage.setPointer());
+  canvas.addEventListener("click", (event) => {
+    if (!artReady || reducedMotion || state === "intro" || dialog.open || wishPhase === "prompt")
+      return;
     stage.shoot(event.clientX, event.clientY, (Date.now() - openedAt) / 1000);
   });
-  document.addEventListener("visibilitychange", resume);
-  window.addEventListener("pageshow", resume);
-  window.addEventListener("resize", resizeScene);
+
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("pageshow", onVisibility);
+  window.addEventListener("resize", () => {
+    resizeRequested = performance.now();
+  });
 }
 
 async function start() {
   fillContent();
-  audio.loop = true;
-  updateMotionControl();
+  setState("wait", openedAt);
   updateAudioControl();
-  setState("wait");
   bindEvents();
+  updateMotionControl();
+  onVisibility();
 
-  const fonts = ["Anio", "Saludo", "Interfaz", "Firma", "Carta"].map((name) =>
-    document.fonts.load(`32px ${name}`),
-  );
-  await Promise.allSettled([...fonts, photo.decode()]);
-  loaded = true;
-  resizeScene();
+  const typefaces = ["Anio", "Saludo"].map((font) => document.fonts.load("32px " + font));
+  await Promise.allSettled([...typefaces, photo.decode?.()]);
+  coverStartedAt = Date.now();
+  artReady = true;
+  resizeRequested = performance.now();
+  if (state === "wait" && !coverPlayed && !reducedMotion) root.classList.add("portada-cine");
+  refresh();
+  root.classList.add("escena-lista");
 }
 
 start();
