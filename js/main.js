@@ -1,4 +1,4 @@
-import { createCelebrationScene } from "./animations.js";
+import { coverProgress, createCelebrationScene } from "./animations.js";
 import { createSoundtrack } from "./audio.js";
 import { carta, configuracion, textos } from "./config.js";
 import { createCountdown } from "./countdown.js";
@@ -13,6 +13,7 @@ const canvas = byId("sky");
 const photo = byId("snoopy");
 const composition = byId("composicion");
 const cover = byId("portada");
+const controls = byId("controles");
 const celebrationMessage = byId("mensajeCelebracion");
 const dialog = byId("carta");
 const envelope = byId("sobre");
@@ -29,13 +30,13 @@ const announcement = byId("anuncio");
 const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 const compactPointer = matchMedia("(pointer: coarse)");
 const { inicioCuenta, cambioDeAnio, mostrarPostal } = configuracion.intro;
-const coverDuration = configuracion.portada.duracion;
-const stage = createCelebrationScene(canvas, photo);
+const coverTiming = configuracion.portada;
+const loadedTypefaces = new Set();
 const countdown = createCountdown(
   byId("reloj"),
   ["dias", "horas", "minutos", "segundos"].map(byId),
   byId("campoDias"),
-  openedAt,
+  openedAt - performance.now(),
 );
 const soundtrack = createSoundtrack(byId("pista"), updateAudioControl);
 const letter = createLetter(
@@ -58,9 +59,12 @@ let isPreview = false;
 let isLive = false;
 let introStartedAt = 0;
 let introMessage = textos.momentos.antes;
-let coverStartedAt = 0;
-let coverPlayed = false;
-let artReady = false;
+let coverStartedAt;
+let coverFinished = false;
+let previousCoverProgress = -1;
+let coverTypefacesSet = false;
+let stage;
+let portraitLoadedAt;
 let wishPhase = "idle";
 let wishStartedAt = 0;
 let wishOrigin;
@@ -140,8 +144,8 @@ function updateMotionControl() {
       .forEach((animation) => animation.cancel());
     letter.settleOpening();
   }
-  if (artReady) resizeRequested = performance.now();
-  refresh();
+  resizeRequested = performance.now();
+  if (frame) refresh();
 }
 
 function updateCardControls() {
@@ -162,10 +166,6 @@ function updateCover(now) {
 
 function setState(next, now) {
   if (dialog.open) letter.close({ immediate: true, restoreFocus: false });
-  if (state === "wait" && next !== "wait") {
-    coverPlayed = true;
-    root.classList.remove("portada-cine");
-  }
   state = next;
   wishPhase = "idle";
   wishOrigin = undefined;
@@ -173,7 +173,6 @@ function setState(next, now) {
   ritual.hidden = true;
   finalWish.hidden = true;
   lastStillFrame = "";
-  cover.hidden = state !== "wait";
   byId("espera").hidden = state !== "intro" || isLive;
   celebrationMessage.hidden = true;
   updateCardControls();
@@ -209,23 +208,44 @@ function showCard(now) {
   setState("card", now);
 }
 
-function renderScene(now, seconds, holdProgress, force) {
+function coverAgeAt(frameTime) {
+  coverStartedAt ??= frameTime;
+  const elapsed = Math.max(0, (frameTime - coverStartedAt) / 1000);
+  if (state !== "wait" || reducedMotion || elapsed >= coverTiming.duracion) coverFinished = true;
+  return coverFinished ? Math.max(coverTiming.duracion, elapsed) : elapsed;
+}
+
+function renderCoverControls(age) {
+  const progress = coverProgress(age, coverTiming.controles);
+  const hideCover = state !== "wait" || progress === 0;
+  if (!hideCover && !coverTypefacesSet) {
+    coverTypefacesSet = true;
+    cover.style.setProperty("--tipo-mensaje", loadedTypefaces.has("Saludo") ? "Saludo" : "Georgia");
+    cover.style.setProperty("--tipo-cifras", loadedTypefaces.has("Anio") ? "Anio" : "Georgia");
+    cover.style.setProperty(
+      "--tipo-controles",
+      loadedTypefaces.has("Interfaz") ? "Interfaz" : "system-ui",
+    );
+  }
+  if (cover.hidden !== hideCover) cover.hidden = hideCover;
+  if (progress === previousCoverProgress) return;
+  previousCoverProgress = progress;
+  scene.style.setProperty("--avance-portada", progress);
+  scene.style.setProperty("--desplazamiento-portada", `${12 * (1 - progress)}px`);
+  cover.inert = progress < 1;
+  controls.inert = progress < 1;
+  controls.hidden = progress === 0;
+}
+
+function renderScene(now, frameTime, seconds, holdProgress, force) {
   const wishAge =
     wishPhase !== "sent" ? -1 : reducedMotion ? 3 : Math.max(0, (now - wishStartedAt) / 1000);
   if (wishAge >= configuracion.deseo.mostrarDedicatoria && finalWish.hidden) {
     finalWish.hidden = false;
     announce(textos.deseo.tituloFinal);
   }
-  if (!artReady) return;
-
-  let coverAge = coverDuration;
-  if (state === "wait" && !coverPlayed && !reducedMotion) {
-    coverAge = Math.max(0, (now - coverStartedAt) / 1000);
-    if (coverAge >= coverDuration) {
-      coverPlayed = true;
-      root.classList.remove("portada-cine");
-    }
-  }
+  const coverAge = coverAgeAt(frameTime);
+  renderCoverControls(coverAge);
 
   const clockDigit = Math.ceil(cambioDeAnio - seconds - 1e-6);
   const phase =
@@ -248,8 +268,15 @@ function renderScene(now, seconds, holdProgress, force) {
           ? Math.min(12.92, seconds)
           : mostrarPostal;
   }
+  const portraitOpacity =
+    portraitLoadedAt === undefined
+      ? 0
+      : reducedMotion
+        ? 1
+        : coverProgress((frameTime - portraitLoadedAt) / 1000, [0, 0.46]);
   stage.paint(state, paintTime, (now - openedAt) / 1000, {
     coverAge,
+    portraitOpacity,
     letterOpen: dialog.open,
     prompt: wishPhase === "prompt",
     introMessage,
@@ -257,6 +284,7 @@ function renderScene(now, seconds, holdProgress, force) {
     wishOrigin,
     holdProgress,
   });
+  if (canvas.hidden) canvas.hidden = false;
 }
 
 function step(now, frameTime, force = false) {
@@ -281,21 +309,21 @@ function step(now, frameTime, force = false) {
     soundtrack.sync(seconds, now, force);
   }
   if (state === "wait" && countdown.isBeforeMidnight(now)) {
-    countdown.render(now, !reducedMotion && !force);
+    countdown.render(now, !reducedMotion && !force && !cover.inert);
   }
-  if (artReady && resizeRequested !== null && (force || frameTime - resizeRequested >= 80)) {
+  if (resizeRequested !== null && (force || frameTime - resizeRequested >= 80)) {
     resizeStage();
     force = true;
   }
   soundtrack.update(frameTime);
   const holdProgress = wishPhase === "prompt" ? gesture.update(frameTime) : 0;
-  renderScene(now, seconds, holdProgress, force);
+  renderScene(now, frameTime, seconds, holdProgress, force);
 }
 
 function measureFrame(timestamp) {
   const elapsed = timestamp - (lastFrame ?? timestamp);
   lastFrame = timestamp;
-  if (lowerDetail || reducedMotion || !artReady || elapsed >= 160) return;
+  if (lowerDetail || reducedMotion || elapsed >= 160) return;
   slowFrames = elapsed > 27 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
   if (slowFrames >= 11) {
     lowerDetail = true;
@@ -357,6 +385,7 @@ function resizeStage() {
 }
 
 function startPreview() {
+  if (state === "wait" && cover.inert) return;
   const now = Date.now();
   if (!countdown.isLiveDue(now)) enterIntro(now);
   refresh();
@@ -413,22 +442,20 @@ function cancelWish() {
 }
 
 function bindEvents() {
-  musicButton.addEventListener("click", () =>
-    soundtrack.toggle(state === "intro" ? introProgress() : null),
-  );
+  musicButton.addEventListener("click", () => {
+    if (!controls.inert) soundtrack.toggle(state === "intro" ? introProgress() : null);
+  });
   motionPreference.addEventListener("change", updateMotionControl);
   motionButton.addEventListener("click", () => {
+    if (controls.inert) return;
     chosenMotion = !reducedMotion;
-    if (chosenMotion && state === "wait") {
-      coverPlayed = true;
-      root.classList.remove("portada-cine");
-    }
     updateMotionControl();
   });
 
   previewButton.addEventListener("click", startPreview);
   byId("inicio").addEventListener("click", startPreview);
   byId("directo").addEventListener("click", () => {
+    if (cover.inert) return;
     isPreview = false;
     isLive = false;
     showCard(Date.now());
@@ -484,7 +511,13 @@ function bindEvents() {
   );
   scene.addEventListener("pointerleave", () => stage.setPointer());
   canvas.addEventListener("click", (event) => {
-    if (!artReady || reducedMotion || state === "intro" || dialog.open || wishPhase === "prompt")
+    if (
+      reducedMotion ||
+      state === "intro" ||
+      (state === "wait" && cover.inert) ||
+      dialog.open ||
+      wishPhase === "prompt"
+    )
       return;
     stage.shoot(event.clientX, event.clientY, (Date.now() - openedAt) / 1000);
   });
@@ -496,22 +529,36 @@ function bindEvents() {
   });
 }
 
-async function start() {
+function prepareOpeningAssets() {
+  for (const family of ["Anio", "Saludo", "Interfaz"]) {
+    document.fonts?.load(`32px ${family}`).then(
+      (faces) => {
+        if (faces.length) loadedTypefaces.add(family);
+      },
+      () => {},
+    );
+  }
+  function usePortrait() {
+    if (!stage.preparePortrait()) return;
+    portraitLoadedAt = performance.now();
+    if (reducedMotion && frame) refresh();
+  }
+  if (photo.decode)
+    photo
+      .decode()
+      .then(usePortrait)
+      .catch(() => {});
+  else if (photo.complete) usePortrait();
+  else photo.addEventListener("load", usePortrait, { once: true });
+}
+
+export function start() {
+  stage = createCelebrationScene(canvas, photo, (family) => loadedTypefaces.has(family));
   fillContent();
   setState("wait", openedAt);
   updateAudioControl();
+  prepareOpeningAssets();
   bindEvents();
   updateMotionControl();
   onVisibility();
-
-  const typefaces = ["Anio", "Saludo"].map((font) => document.fonts.load("32px " + font));
-  await Promise.allSettled([...typefaces, photo.decode?.()]);
-  coverStartedAt = Date.now();
-  artReady = true;
-  resizeRequested = performance.now();
-  if (state === "wait" && !coverPlayed && !reducedMotion) root.classList.add("portada-cine");
-  refresh();
-  root.classList.add("escena-lista");
 }
-
-start();

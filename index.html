@@ -45,11 +45,12 @@
       crossorigin
     />
     <link rel="stylesheet" href="./css/styles.css" />
-    <script type="module" src="./js/main.js"></script>
+    <link rel="modulepreload" href="./js/main.js" />
+    <script type="module" src="./js/bootstrap.js"></script>
   </head>
   <body>
     <main id="escena">
-      <canvas id="sky" aria-hidden="true"></canvas>
+      <canvas id="sky" aria-hidden="true" hidden></canvas>
       <img
         id="snoopy"
         src="./assets/images/snoopy.webp"
@@ -59,7 +60,7 @@
         fetchpriority="high"
         hidden
       />
-      <div id="controles">
+      <div id="controles" hidden inert>
         <button
           class="icono"
           id="musica"
@@ -103,10 +104,7 @@
       </div>
       <section id="composicion">
         <h1 class="soloLectura" id="titulo">Un deseo para 2027</h1>
-        <div id="bienvenida" aria-hidden="true">
-          <span>Un deseo para</span><strong>2027</strong>
-        </div>
-        <div id="portada">
+        <div id="portada" hidden inert>
           <p id="mensajePortada">Una última sorpresa antes de las doce.</p>
           <div id="faltan">
             <div class="fechaLocal">Medianoche en Perú</div>
@@ -206,6 +204,18 @@
         <span id="anuncio" class="soloLectura" role="status" aria-live="polite"></span>
       </section>
       <div id="aviso" role="status" hidden></div>
+      <section id="postalRespaldo" class="postal-respaldo" aria-labelledby="tituloRespaldo" hidden>
+        <h2 id="tituloRespaldo">Un deseo para 2027</h2>
+        <p>Que este nuevo año llegue lleno de nuevos sueños.</p>
+        <p>Feliz Año Nuevo desde Perú.</p>
+      </section>
+      <noscript>
+        <section class="postal-respaldo" aria-labelledby="tituloSinJavaScript">
+          <h2 id="tituloSinJavaScript">Un deseo para 2027</h2>
+          <p>Que este nuevo año llegue lleno de nuevos sueños.</p>
+          <p>Feliz Año Nuevo desde Perú.</p>
+        </section>
+      </noscript>
     </main>
     <audio id="pista" preload="metadata" playsinline src="./assets/audio/celebracion.mp3"></audio>
     <dialog id="carta" aria-labelledby="saludo">

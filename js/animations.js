@@ -8,30 +8,69 @@ function smooth(a, b, value) {
   const n = clamp((value - a) / (b - a));
   return n * n * (3 - 2 * n);
 }
+
+// Evalúa cubic-bezier(0.22, 1, 0.36, 1) para el Canvas y los controles.
+export function coverProgress(age, [start, end]) {
+  const progress = clamp((age - start) / (end - start));
+  if (progress === 0 || progress === 1) return progress;
+
+  let lower = 0;
+  let upper = 1;
+  for (let index = 0; index < 12; index++) {
+    const t = (lower + upper) / 2;
+    const remaining = 1 - t;
+    const x = 0.66 * remaining ** 2 * t + 1.08 * remaining * t ** 2 + t ** 3;
+    if (x < progress) lower = t;
+    else upper = t;
+  }
+  return 1 - (1 - (lower + upper) / 2) ** 3;
+}
+
 const {
   anioAnterior,
   anioNuevo,
+  portada,
   intro: { inicioCuenta, cambioDeAnio },
 } = configuracion;
 const cream = "#fff1db",
   champagne = "#ffd090";
 
 // Las distancias de la escena se expresan en centésimas del alto útil.
-export function createCelebrationScene(canvas, photo) {
+export function createCelebrationScene(canvas, photo, hasTypeface) {
   const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw new Error("No se pudo iniciar el Canvas.");
+
+  const canvasStyle = getComputedStyle(canvas);
+  const skyStops = [
+    [0, "--cielo-alto", "#0d1027"],
+    [0.35, "--cielo-medio", "#1b152b"],
+    [0.76, "--cielo-bajo", "#100e1e"],
+    [1, "--cielo-fondo", "#060713"],
+  ].map(([position, property, fallback]) => [
+    position,
+    canvasStyle.getPropertyValue(property).trim() || fallback,
+  ]);
+
+  const coverTypefaces = {};
+  let celebrationTypefaces = {};
+  let previousState;
   let sceneWidth,
     sceneHeight,
     sceneUnit,
     sceneTop,
     clockTime,
+    baseSky,
     staticSky,
     distantSky,
     photoLayer,
+    portraitOpacity = 0,
     clouds,
     stars = [],
     shells = [],
     interactiveShells = [],
     random,
+    sampledFont,
+    sampledDensity,
     yearParticles = [],
     floatingDust = [],
     reducedMotion = false,
@@ -232,13 +271,18 @@ export function createCelebrationScene(canvas, photo) {
     c.fillText(str, x, y);
     c.restore();
   }
+  function sceneTypeface(family) {
+    const choices = previousState === "wait" ? coverTypefaces : celebrationTypefaces;
+    return (choices[family] ??= hasTypeface(family) ? family : "Georgia");
+  }
   function title(str, y, size, font = "Saludo", alpha = 1, color = cream, tracking = -0.095) {
+    if (alpha <= 0) return;
     paintText(
       ctx,
       str,
       sceneWidth / 2,
       sceneTop + y * sceneUnit,
-      font,
+      sceneTypeface(font),
       size * sceneUnit,
       color,
       alpha,
@@ -299,36 +343,42 @@ export function createCelebrationScene(canvas, photo) {
   }
 
   // Capas del cielo y del retrato
-  function background() {
-    photoLayer = createLayer(390, 458);
-    const layer = photoLayer.getContext("2d");
-    if (photo.naturalWidth) {
-      layer.drawImage(photo, 411, 172, 390, 458, 0, 0, 390, 458);
-      const floor = layer.createLinearGradient(0, 366, 0, 454);
-      floor.addColorStop(0, "#00000000");
-      floor.addColorStop(1, "#000000");
-      layer.fillStyle = floor;
-      layer.fillRect(0, 366, 390, 92);
-      for (const [x, y, sx, sy] of [
-        [0, 0, 28, 0],
-        [390, 0, 357, 0],
-        [0, 0, 0, 7],
-      ]) {
-        const edge = layer.createLinearGradient(x, y, sx, sy);
-        edge.addColorStop(0, "#000");
-        edge.addColorStop(1, "#0000");
-        layer.fillStyle = edge;
-        layer.fillRect(0, 0, 390, 458);
-      }
+  function preparePortrait() {
+    if (photoLayer || !photo.naturalWidth) return false;
+    const portrait = createLayer(390, 458);
+    const layer = portrait.getContext("2d");
+    layer.drawImage(photo, 411, 172, 390, 458, 0, 0, 390, 458);
+    const floor = layer.createLinearGradient(0, 366, 0, 454);
+    floor.addColorStop(0, "#00000000");
+    floor.addColorStop(1, "#000000");
+    layer.fillStyle = floor;
+    layer.fillRect(0, 366, 390, 92);
+    for (const [x, y, sx, sy] of [
+      [0, 0, 28, 0],
+      [390, 0, 357, 0],
+      [0, 0, 0, 7],
+    ]) {
+      const edge = layer.createLinearGradient(x, y, sx, sy);
+      edge.addColorStop(0, "#000");
+      edge.addColorStop(1, "#0000");
+      layer.fillStyle = edge;
+      layer.fillRect(0, 0, 390, 458);
     }
+    photoLayer = portrait;
+    return true;
+  }
+
+  function nightGradient(context) {
+    const gradient = context.createLinearGradient(0, 0, 0, sceneHeight);
+    for (const [position, color] of skyStops) gradient.addColorStop(position, color);
+    return gradient;
+  }
+
+  function background() {
+    baseSky = nightGradient(ctx);
     staticSky = createLayer(sceneWidth, sceneHeight);
     const c = staticSky.getContext("2d");
-    let g = c.createLinearGradient(0, 0, 0, sceneHeight);
-    g.addColorStop(0, "#0d1027");
-    g.addColorStop(0.35, "#1b152b");
-    g.addColorStop(0.76, "#100e1e");
-    g.addColorStop(1, "#060713");
-    c.fillStyle = g;
+    c.fillStyle = nightGradient(c);
     c.fillRect(0, 0, sceneWidth, sceneHeight);
     c.globalCompositeOperation = "lighter";
     ellipseGlow(
@@ -514,14 +564,16 @@ export function createCelebrationScene(canvas, photo) {
     followCamera();
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
-    ctx.drawImage(staticSky, 0, 0, sceneWidth, sceneHeight);
-    if (coverAge < 1.42) {
-      ctx.globalAlpha = 0.32 * (1 - smooth(0, 1.42, coverAge));
-      ctx.fillStyle = "#0b0919";
+    const skyOpacity = coverProgress(coverAge, portada.cielo);
+    if (skyOpacity < 1) {
+      ctx.fillStyle = baseSky;
       ctx.fillRect(0, 0, sceneWidth, sceneHeight);
     }
+    if (skyOpacity === 0) return;
+    ctx.globalAlpha = skyOpacity;
+    ctx.drawImage(staticSky, 0, 0, sceneWidth, sceneHeight);
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.32 + 0.68 * smooth(0.12, 1.83, coverAge);
+    ctx.globalAlpha = skyOpacity * (0.32 + 0.68 * smooth(0.12, 1.83, coverAge));
     ctx.drawImage(distantSky, cameraX * 2.5, cameraY * 2, sceneWidth, sceneHeight);
     const middle = sceneUnit * 0.85;
     const near = sceneUnit * 1.65;
@@ -534,7 +586,7 @@ export function createCelebrationScene(canvas, photo) {
         s.x + cameraX * middle,
         s.y + cameraY * middle,
         s.size * (0.7 + 0.4 * b),
-        b * ignition,
+        skyOpacity * b * ignition,
         "#ffebb6",
       );
     }
@@ -555,6 +607,10 @@ export function createCelebrationScene(canvas, photo) {
   }
   function fireworks(time, cover, intensity) {
     firelight = 0;
+    if (intensity <= 0) {
+      ctx.globalCompositeOperation = "source-over";
+      return;
+    }
     const period = 8.5;
     for (const s of shells) {
       const k = ((time - s.delay + 0.76 + period) % period) - 0.76;
@@ -568,6 +624,7 @@ export function createCelebrationScene(canvas, photo) {
     }
     ctx.globalCompositeOperation = "source-over";
     const compact = sceneWidth < 78 * sceneUnit;
+    const shading = cover ? clamp(intensity / 0.78) : 1;
     ellipseGlow(
       ctx,
       sceneWidth / 2,
@@ -575,7 +632,7 @@ export function createCelebrationScene(canvas, photo) {
       31 * sceneUnit,
       25 * sceneUnit,
       "#140f22",
-      compact ? 0.63 : 0.39,
+      shading * (compact ? 0.63 : 0.39),
     );
     ellipseGlow(
       ctx,
@@ -584,7 +641,7 @@ export function createCelebrationScene(canvas, photo) {
       29 * sceneUnit,
       32 * sceneUnit,
       "#110c19",
-      compact ? 0.64 : 0.35,
+      shading * (compact ? 0.64 : 0.35),
     );
   }
   function shoot(x, y, when = clockTime) {
@@ -607,7 +664,8 @@ export function createCelebrationScene(canvas, photo) {
     );
   }
   function figure(base, scale, opacity, light) {
-    if (opacity <= 0 || !photo.naturalWidth) return;
+    opacity *= portraitOpacity;
+    if (opacity <= 0 || !photoLayer) return;
     const x = sceneWidth / 2,
       y = sceneTop + base * sceneUnit,
       unit = scale * sceneUnit;
@@ -848,12 +906,16 @@ export function createCelebrationScene(canvas, photo) {
     rule(85, 0.75);
   }
   function sampleYears() {
+    const font = sceneTypeface("Anio");
+    if (font === sampledFont && density === sampledDensity) return;
+    sampledFont = font;
+    sampledDensity = density;
     // Leer las siluetas tipográficas de los dos años y emparejar sus partículas.
     const a = createLayer(480, 182),
       p = a.getContext("2d", { willReadFrequently: true });
     function read(text) {
       p.clearRect(0, 0, a.width, a.height);
-      paintText(p, text, 240, 147, "Anio", 171, "#ffffff", 1, -5);
+      paintText(p, text, 240, 147, font, 171, "#ffffff", 1, -5);
       const data = p.getImageData(0, 0, 480, 182).data,
         res = [];
       for (let x = 0; x < 480; x += 2)
@@ -878,6 +940,7 @@ export function createCelebrationScene(canvas, photo) {
       spin = Math.sin(k * pi);
     const a = smooth(-0.4, -0.1, delta) * (1 - smooth(0.97, 1.81, delta));
     if (a <= 0 || reducedMotion) return;
+    sampleYears();
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     const count = Math.ceil(yearParticles.length * frameDensity);
@@ -901,18 +964,23 @@ export function createCelebrationScene(canvas, photo) {
     ctx.restore();
   }
   function year(y, sc, opacity, word = anioNuevo) {
+    if (opacity <= 0) return;
     title(word, y, 17.1 * sc, "Anio", opacity, goldPaint(y - 13 * sc, y), -0.5 * sc);
   }
 
   function assembleYear(age, line, scale) {
-    const light = smooth(0.36, 1.16, age) * (1 - smooth(2.3, 3.15, age));
+    const [start, end] = portada.cifras;
+    const light =
+      coverProgress(age, [start, start + 0.23]) * (1 - coverProgress(age, [end - 0.14, end]));
     if (light <= 0 || reducedMotion) return;
+    sampleYears();
+    const assembly = clamp((age - start) / (end - start));
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     const count = Math.ceil(yearParticles.length * frameDensity);
     for (let index = 0; index < count; index++) {
       const p = yearParticles[Math.floor((index * yearParticles.length) / count)];
-      const arrival = smooth(0.6 + p.k * 0.62, 2.04 + p.k * 0.58, age);
+      const arrival = smooth(p.k * 0.2, 0.78 + p.k * 0.19, assembly);
       const distance = (1 - arrival) * (11 + p.k * 35);
       const angle = p.h + (1 - arrival) * 1.7;
       const x = sceneWidth / 2 + sceneUnit * (p.b[0] * scale + Math.cos(angle) * distance);
@@ -929,17 +997,18 @@ export function createCelebrationScene(canvas, photo) {
   }
 
   function paintCover(age) {
-    const titleOpacity = 0.22 + 0.78 * smooth(0.49, 1.48, age);
-    const subtitleOffset = 1.4 * (1 - smooth(0.23, 1.58, age));
+    const titleOpacity = coverProgress(age, portada.titulo);
+    const subtitleOffset = 1.4 * (1 - titleOpacity);
+    const endOfYear = portada.cifras[1];
     const line = 30.15;
     const scale = 0.91;
-    rule(6.65, titleOpacity);
+    if (titleOpacity > 0) rule(6.65, titleOpacity);
     title(textos.escena.portada, 15.9 + subtitleOffset, 7.1, "Saludo", titleOpacity, cream, -0.18);
     assembleYear(age, line, scale);
-    year(line, scale, smooth(1.62, 2.94, age));
-    const reveal = smooth(1.44, 3.52, age);
+    year(line, scale, coverProgress(age, [endOfYear - 0.35, endOfYear]));
+    const reveal = coverProgress(age, portada.retrato);
     figure(64.6 + (1 - reveal) * 1.65, 0.9, reveal, portraitLight());
-    const shine = smooth(2.37, 3.67, age);
+    const shine = coverProgress(age, portada.fuegos);
     spark(
       sceneWidth / 2 - sceneUnit * 16.55,
       sceneTop + (line - 2.6) * sceneUnit,
@@ -1088,15 +1157,15 @@ export function createCelebrationScene(canvas, photo) {
     random = generator(27985942);
     interactiveShells = [];
     background();
-    sampleYears();
   }
 
   function openingMessage(message, opacity) {
+    if (opacity <= 0) return;
     const size = 6.4;
     const lines = [];
     let line = "";
     ctx.save();
-    ctx.font = `${size * sceneUnit}px Saludo, serif`;
+    ctx.font = `${size * sceneUnit}px ${sceneTypeface("Saludo")}, serif`;
     for (const word of message.split(" ")) {
       const next = line ? `${line} ${word}` : word;
       if (line && ctx.measureText(next).width > sceneWidth * 0.83) {
@@ -1124,6 +1193,14 @@ export function createCelebrationScene(canvas, photo) {
   function paint(state, time, clock, options) {
     const { coverAge, letterOpen, prompt, introMessage, wishAge, wishOrigin, holdProgress } =
       options;
+    if (
+      state !== previousState &&
+      (state === "intro" || (state === "card" && previousState !== "intro"))
+    ) {
+      celebrationTypefaces = {};
+    }
+    previousState = state;
+    portraitOpacity = options.portraitOpacity;
     clockTime = reducedMotion ? 0 : clock;
     const cover = state === "wait",
       intro = state === "intro",
@@ -1157,13 +1234,19 @@ export function createCelebrationScene(canvas, photo) {
       }
       return;
     }
-    const phase = cover ? (reducedMotion ? 1.15 : clockTime + 0.8) : reducedMotion ? 1.22 : delta;
+    const phase = cover
+      ? reducedMotion
+        ? 1.15
+        : coverAge - portada.fuegos[0]
+      : reducedMotion
+        ? 1.22
+        : delta;
     const atmosphere = letterOpen
       ? 0.38
       : prompt
         ? 0.45
         : cover
-          ? 0.78 * smooth(0.66, 2.8, coverAge)
+          ? 0.78 * coverProgress(coverAge, portada.fuegos)
           : 1;
     fireworks(phase, cover, atmosphere);
     if (intro && !reducedMotion) {
@@ -1191,6 +1274,7 @@ export function createCelebrationScene(canvas, photo) {
   }
   return {
     resize,
+    preparePortrait,
     paint,
     shoot,
     setPointer(position) {
