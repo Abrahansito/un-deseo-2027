@@ -105,37 +105,70 @@
       <section id="composicion">
         <h1 class="soloLectura" id="titulo">Un deseo para 2027</h1>
         <div id="portada" hidden inert>
-          <p id="mensajePortada">Una última sorpresa antes de las doce.</p>
+          <p id="mensajePortada">Hay cosas bonitas que merecen esperar hasta las doce.</p>
           <div id="faltan">
             <div class="fechaLocal">Medianoche en Perú</div>
-            <div id="reloj" role="timer">
+            <div id="reloj" role="timer" aria-label="Esperando la hora de Perú.">
               <span class="unidadTiempo" id="campoDias" aria-hidden="true" hidden
-                ><span class="ventanaTiempo"><b id="dias">00</b></span
+                ><span class="ventanaTiempo"><b id="dias">--</b></span
                 ><small>Días</small></span
               >
               <span class="unidadTiempo" aria-hidden="true"
-                ><span class="ventanaTiempo"><b id="horas">00</b></span
+                ><span class="ventanaTiempo"><b id="horas">--</b></span
                 ><small>Horas</small></span
               >
               <span class="unidadTiempo" aria-hidden="true"
-                ><span class="ventanaTiempo"><b id="minutos">00</b></span
+                ><span class="ventanaTiempo"><b id="minutos">--</b></span
                 ><small>Minutos</small></span
               >
               <span class="unidadTiempo" aria-hidden="true"
-                ><span class="ventanaTiempo"><b id="segundos">00</b></span
+                ><span class="ventanaTiempo"><b id="segundos">--</b></span
                 ><small>Segundos</small></span
               >
             </div>
           </div>
-          <button type="button" class="boton" id="ver">
+          <div id="bloqueoPortada">
+            <svg class="candado" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M8 10V7a4 4 0 1 1 8 0v3"
+                stroke="currentColor"
+                stroke-width="1.45"
+                stroke-linecap="round"
+              />
+              <rect
+                x="5.5"
+                y="10"
+                width="13"
+                height="10.5"
+                rx="2.6"
+                fill="#f7cf9220"
+                stroke="currentColor"
+                stroke-width="1.45"
+              />
+              <path
+                d="M12 14.1v2.25"
+                stroke="currentColor"
+                stroke-width="1.45"
+                stroke-linecap="round"
+              />
+            </svg>
+            <p class="detalleBloqueo" id="detalleBloqueo">
+              Esta sorpresa se abrirá cuando comience el 2027.
+            </p>
+          </div>
+          <button type="button" class="boton" id="ver" hidden>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path
                 d="M6.5 4.9A1.4 1.4 0 0 1 8.6 3.7l12 7.1a1.4 1.4 0 0 1 0 2.4l-12 7.1a1.4 1.4 0 0 1-2.1-1.2Z"
               />
             </svg>
-            <span id="nombre">Ver adelanto</span>
+            <span id="nombre">Ver la celebración</span>
           </button>
-          <button class="enlace" id="directo" hidden></button>
+          <button type="button" class="enlace" id="directo" hidden></button>
+          <div id="conexionSorpresa" hidden>
+            <p id="estadoConexion" role="status"></p>
+            <button type="button" class="enlace" id="reintentar"></button>
+          </div>
         </div>
         <p id="mensajeCelebracion" hidden></p>
         <div id="espera" hidden><button type="button" class="enlace" id="saltar"></button></div>
@@ -146,6 +179,7 @@
             aria-label="Abrir la carta que lleva Snoopy"
             aria-haspopup="dialog"
             aria-controls="carta"
+            hidden
           ></button>
           <div id="acciones">
             <button
@@ -154,6 +188,7 @@
               type="button"
               aria-haspopup="dialog"
               aria-controls="carta"
+              hidden
             >
               <svg
                 viewBox="0 0 24 24"
@@ -170,9 +205,9 @@
               <span id="abrirTexto"></span>
             </button>
             <div id="nav">
-              <button class="enlace" id="volver" type="button"></button
-              ><button type="button" class="enlace" id="inicio"></button>
+              <button type="button" class="enlace" id="inicio" hidden></button>
             </div>
+            <p id="esperaCarta" class="detalleBloqueo" hidden></p>
           </div>
         </div>
         <section id="ritual" aria-labelledby="guiaDeseo" hidden>

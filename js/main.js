@@ -1,11 +1,12 @@
 import { coverProgress, createCelebrationScene } from "./animations.js";
 import { createSoundtrack } from "./audio.js";
-import { carta, configuracion, textos } from "./config.js";
+import { configuracion, textos } from "./config.js";
 import { createCountdown } from "./countdown.js";
 import { createLetter } from "./letter.js";
+import { createSorpresa } from "./sorpresa.js";
 import { createWishGesture } from "./wish.js";
 
-const openedAt = Date.now();
+const openedAt = performance.now();
 const byId = (id) => document.getElementById(id);
 const root = document.documentElement;
 const scene = byId("escena");
@@ -18,7 +19,12 @@ const celebrationMessage = byId("mensajeCelebracion");
 const dialog = byId("carta");
 const envelope = byId("sobre");
 const openButton = byId("abrir");
-const previewButton = byId("ver");
+const celebrationButton = byId("ver");
+const directButton = byId("directo");
+const replayButton = byId("inicio");
+const actions = byId("acciones");
+const connection = byId("conexionSorpresa");
+const retryButton = byId("reintentar");
 const wishButton = byId("pedir");
 const ritual = byId("ritual");
 const star = byId("estrella");
@@ -36,8 +42,8 @@ const countdown = createCountdown(
   byId("reloj"),
   ["dias", "horas", "minutos", "segundos"].map(byId),
   byId("campoDias"),
-  openedAt - performance.now(),
 );
+const surprise = createSorpresa(updateServerState);
 const soundtrack = createSoundtrack(byId("pista"), updateAudioControl);
 const letter = createLetter(
   dialog,
@@ -55,7 +61,6 @@ const stateTitles = { wait: textos.titulo, intro: textos.tituloIntro, card: text
 let state = "wait";
 let reducedMotion = motionPreference.matches;
 let chosenMotion;
-let isPreview = false;
 let isLive = false;
 let introStartedAt = 0;
 let introMessage = textos.momentos.antes;
@@ -65,6 +70,8 @@ let previousCoverProgress = -1;
 let coverTypefacesSet = false;
 let stage;
 let portraitLoadedAt;
+let letterRendered = false;
+let lastResumeSync = -Infinity;
 let wishPhase = "idle";
 let wishStartedAt = 0;
 let wishOrigin;
@@ -81,23 +88,17 @@ function fillContent() {
   document.title = textos.titulo;
   document.querySelector(".fechaLocal").textContent = textos.zonaHoraria;
   document.querySelector(".fecha").textContent = textos.fechaCarta;
-  byId("directo").textContent = textos.accesoCarta;
+  byId("reloj").setAttribute("aria-label", textos.bloqueo.esperandoHora);
+  byId("detalleBloqueo").textContent = textos.bloqueo.detalle;
+  byId("esperaCarta").textContent = textos.bloqueo.esperandoCarta;
+  byId("nombre").textContent = textos.verCelebracion;
+  directButton.textContent = textos.accesoCarta;
   byId("saltar").textContent = textos.saltarIntro;
-  byId("volver").textContent = textos.volverAlReloj;
-  byId("inicio").textContent = textos.repetir;
+  replayButton.textContent = textos.repetir;
+  retryButton.textContent = textos.bloqueo.reintentar;
   envelope.setAttribute("aria-label", textos.abrirSobre);
   byId("cerrar").setAttribute("aria-label", textos.cerrarCarta);
   byId("textoPedir").textContent = textos.pedirDeseo;
-
-  byId("saludo").textContent = carta.saludo;
-  byId("despedida").textContent = carta.despedida;
-  byId("firma").textContent = carta.firma;
-  const paragraphs = byId("texto");
-  for (const text of carta.parrafos) {
-    const paragraph = document.createElement("p");
-    paragraph.textContent = text;
-    paragraphs.appendChild(paragraph);
-  }
 
   celebrationMessage.textContent = textos.momentos.celebracion;
   byId("guiaDeseo").textContent = textos.deseo.guia;
@@ -106,7 +107,28 @@ function fillContent() {
   byId("enviarDeseo").textContent = textos.deseo.enviar;
   byId("cancelarDeseo").textContent = textos.deseo.cancelar;
   byId("tituloDeseoFinal").textContent = textos.deseo.tituloFinal;
-  byId("dedicatoriaFinal").textContent = textos.deseo.dedicatoriaFinal;
+}
+
+function renderLetter(carta) {
+  byId("saludo").textContent = carta.saludo;
+  byId("despedida").textContent = carta.despedida;
+  byId("firma").textContent = carta.firma;
+  const paragraphs = byId("texto");
+  for (const text of carta.parrafos) {
+    const paragraph = document.createElement("p");
+    const emphasis = /^\*\*(.+)\*\*$/u.exec(text);
+    if (emphasis) {
+      const strong = document.createElement("strong");
+      strong.textContent = emphasis[1];
+      paragraph.appendChild(strong);
+    } else {
+      paragraph.textContent = text;
+    }
+    paragraphs.appendChild(paragraph);
+  }
+  const finalMessage = byId("dedicatoriaFinal");
+  finalMessage.textContent = carta.dedicatoriaFinal ?? "";
+  finalMessage.hidden = !carta.dedicatoriaFinal;
 }
 
 function announce(text) {
@@ -150,18 +172,45 @@ function updateMotionControl() {
 
 function updateCardControls() {
   byId("postal").hidden = state !== "card" || wishPhase === "prompt";
-  envelope.hidden = wishPhase !== "idle";
+  envelope.hidden = !surprise.carta || wishPhase !== "idle";
+  openButton.hidden = !surprise.carta;
+  replayButton.hidden = state !== "card";
+  byId("esperaCarta").hidden = Boolean(surprise.carta || surprise.failed);
   byId("abrirTexto").textContent = wishPhase === "sent" ? textos.releerCarta : textos.abrirCarta;
 }
 
 function updateCover(now) {
-  const before = countdown.isBeforeMidnight(now);
-  cover.classList.toggle("despues", !before);
-  byId("mensajePortada").textContent = before ? textos.momentos.antes : textos.momentos.despues;
-  byId("faltan").hidden = !before;
-  byId("directo").hidden = before;
-  byId("nombre").textContent = before ? textos.vistaPrevia : textos.verCelebracion;
-  countdown.reset();
+  const after = countdown.hasReachedMidnight(now);
+  cover.classList.toggle("despues", after);
+  byId("mensajePortada").textContent = after ? textos.momentos.despues : textos.bloqueo.mensaje;
+  byId("faltan").hidden = after;
+  byId("bloqueoPortada").hidden = after;
+  celebrationButton.hidden = !after;
+  directButton.hidden = !after || !surprise.carta;
+}
+
+function updateConnection() {
+  connection.hidden = state === "intro" || !surprise.failed || Boolean(surprise.carta);
+  if (connection.hidden) return;
+  const container = state === "card" ? actions : cover;
+  if (connection.parentElement !== container) container.append(connection);
+  const message = surprise.checking ? textos.bloqueo.verificando : textos.bloqueo.error;
+  byId("estadoConexion").textContent = message;
+  retryButton.disabled = surprise.checking;
+}
+
+function updateServerState() {
+  const now = surprise.now();
+  countdown.observeFirstSample(now);
+  if (surprise.carta && !letterRendered) {
+    renderLetter(surprise.carta);
+    letterRendered = true;
+    if (state === "card") announce(textos.anuncios.postal);
+  }
+  if (state === "wait") updateCover(now);
+  updateCardControls();
+  updateConnection();
+  refresh();
 }
 
 function setState(next, now) {
@@ -176,36 +225,41 @@ function setState(next, now) {
   byId("espera").hidden = state !== "intro" || isLive;
   celebrationMessage.hidden = true;
   updateCardControls();
+  updateConnection();
   byId("titulo").textContent = stateTitles[next];
 
   if (next === "wait") updateCover(now);
-  if (next === "card") {
-    byId("volver").hidden = !isPreview;
-    announce(textos.anuncios.postal);
+  if (next === "card")
+    announce(surprise.carta ? textos.anuncios.postal : textos.anuncios.postalBloqueada);
+}
+
+function introProgress(now, frameTime) {
+  const time = isLive ? now : frameTime;
+  return time === null ? 0 : Math.max(0, (time - introStartedAt) / 1000);
+}
+
+function enterIntro(now, frameTime, liveStart = null) {
+  if (now === null || (liveStart === null ? !countdown.hasReachedMidnight(now) : now < liveStart)) {
+    return;
   }
-}
-
-function introProgress(now = Date.now()) {
-  return Math.max(0, (now - introStartedAt) / 1000);
-}
-
-function enterIntro(now, liveStart = null) {
   isLive = liveStart !== null;
-  isPreview = !isLive && countdown.isBeforeMidnight(now);
-  introStartedAt = liveStart ?? now;
-  introMessage = countdown.isBeforeMidnight(now)
+  introStartedAt = liveStart ?? frameTime;
+  introMessage = !countdown.hasReachedMidnight(now)
     ? textos.momentos.antes
     : isLive
       ? textos.momentos.celebracion
       : textos.momentos.despues;
   setState("intro", now);
-  if (!isLive || soundtrack.enabled) soundtrack.play(introProgress(now));
+  if (!isLive || soundtrack.enabled) soundtrack.play(introProgress(now, frameTime));
   announce(isLive ? textos.anuncios.medianoche : textos.anuncios.celebracion);
 }
 
-function showCard(now) {
-  introStartedAt = now - mostrarPostal * 1000;
+function showCard(now, frameTime) {
+  if (!countdown.hasReachedMidnight(now)) return false;
+  isLive = false;
+  introStartedAt = frameTime - mostrarPostal * 1000;
   setState("card", now);
+  return true;
 }
 
 function coverAgeAt(frameTime) {
@@ -237,9 +291,9 @@ function renderCoverControls(age) {
   controls.hidden = progress === 0;
 }
 
-function renderScene(now, frameTime, seconds, holdProgress, force) {
+function renderScene(frameTime, seconds, holdProgress, force) {
   const wishAge =
-    wishPhase !== "sent" ? -1 : reducedMotion ? 3 : Math.max(0, (now - wishStartedAt) / 1000);
+    wishPhase !== "sent" ? -1 : reducedMotion ? 3 : Math.max(0, (frameTime - wishStartedAt) / 1000);
   if (wishAge >= configuracion.deseo.mostrarDedicatoria && finalWish.hidden) {
     finalWish.hidden = false;
     announce(textos.deseo.tituloFinal);
@@ -274,7 +328,7 @@ function renderScene(now, frameTime, seconds, holdProgress, force) {
       : reducedMotion
         ? 1
         : coverProgress((frameTime - portraitLoadedAt) / 1000, [0, 0.46]);
-  stage.paint(state, paintTime, (now - openedAt) / 1000, {
+  stage.paint(state, paintTime, (frameTime - openedAt) / 1000, {
     coverAge,
     portraitOpacity,
     letterOpen: dialog.open,
@@ -287,28 +341,28 @@ function renderScene(now, frameTime, seconds, holdProgress, force) {
   if (canvas.hidden) canvas.hidden = false;
 }
 
-function step(now, frameTime, force = false) {
+function step(frameTime, force = false) {
+  const now = surprise.now(frameTime);
   const liveEvent = countdown.takeLiveEvent(now);
   if (liveEvent?.playIntro) {
-    enterIntro(now, liveEvent.start);
+    enterIntro(now, frameTime, liveEvent.start);
   } else if (liveEvent) {
     isLive = true;
-    isPreview = false;
     introStartedAt = liveEvent.start;
     setState("card", now);
     if (soundtrack.enabled) soundtrack.play(cambioDeAnio);
   }
 
-  const seconds = introProgress(now);
+  const seconds = introProgress(now, frameTime);
   if (state === "intro" && seconds >= mostrarPostal - 1e-6) setState("card", now);
   if (state === "intro") {
     if (seconds >= cambioDeAnio && celebrationMessage.hidden) {
       celebrationMessage.hidden = false;
       announce(textos.momentos.celebracion);
     }
-    soundtrack.sync(seconds, now, force);
+    soundtrack.sync(seconds, frameTime, force);
   }
-  if (state === "wait" && countdown.isBeforeMidnight(now)) {
+  if (state === "wait" && now !== null && !countdown.hasReachedMidnight(now)) {
     countdown.render(now, !reducedMotion && !force && !cover.inert);
   }
   if (resizeRequested !== null && (force || frameTime - resizeRequested >= 80)) {
@@ -317,7 +371,7 @@ function step(now, frameTime, force = false) {
   }
   soundtrack.update(frameTime);
   const holdProgress = wishPhase === "prompt" ? gesture.update(frameTime) : 0;
-  renderScene(now, frameTime, seconds, holdProgress, force);
+  renderScene(frameTime, seconds, holdProgress, force);
 }
 
 function measureFrame(timestamp) {
@@ -337,14 +391,21 @@ function runFrame(timestamp) {
   measureFrame(timestamp);
   const interval = reducedMotion && wishPhase !== "prompt" ? 84 : 29;
   if (timestamp - lastStep >= interval) {
-    step(Date.now(), timestamp);
+    step(timestamp);
     lastStep = timestamp;
   }
   frame = requestAnimationFrame(runFrame);
 }
 
 function refresh() {
-  if (!document.hidden) step(Date.now(), performance.now(), true);
+  if (!document.hidden) step(performance.now(), true);
+}
+
+function syncOnResume() {
+  const time = performance.now();
+  if (document.hidden || time - lastResumeSync < 400) return;
+  lastResumeSync = time;
+  surprise.sync();
 }
 
 function onVisibility() {
@@ -353,6 +414,7 @@ function onVisibility() {
   lastStep = -Infinity;
   lastFrame = undefined;
   if (document.hidden) {
+    lastResumeSync = -Infinity;
     gesture.reset();
     stage.setPointer();
     soundtrack.settle();
@@ -360,6 +422,7 @@ function onVisibility() {
   }
   refresh();
   frame = requestAnimationFrame(runFrame);
+  syncOnResume();
 }
 
 function resizeStage() {
@@ -384,17 +447,24 @@ function resizeStage() {
   if (wishPhase === "prompt") wishOrigin = starPosition();
 }
 
-function startPreview() {
-  if (state === "wait" && cover.inert) return;
-  const now = Date.now();
-  if (!countdown.isLiveDue(now)) enterIntro(now);
+function playCelebration() {
+  if (state === "intro" || (state === "wait" && cover.inert)) return;
+  const frameTime = performance.now();
+  enterIntro(surprise.now(frameTime), frameTime);
   refresh();
 }
 
 function openLetter(trigger) {
-  if (state !== "card" || dialog.open || wishPhase === "prompt") return;
+  if (
+    !surprise.carta ||
+    !countdown.hasReachedMidnight(surprise.now()) ||
+    state !== "card" ||
+    dialog.open ||
+    wishPhase === "prompt"
+  )
+    return;
   const origin = stage.getEnvelopeOrigin();
-  if (wishPhase === "idle") stage.flashBouquet((Date.now() - openedAt) / 1000);
+  if (wishPhase === "idle") stage.flashBouquet((performance.now() - openedAt) / 1000);
   letter.open(trigger, wishPhase === "idle" ? origin : undefined);
 }
 
@@ -424,7 +494,7 @@ function sendWish() {
   if (state !== "card" || wishPhase !== "prompt") return;
   wishOrigin = starPosition();
   wishPhase = "sent";
-  wishStartedAt = Date.now();
+  wishStartedAt = performance.now();
   gesture.reset();
   ritual.hidden = true;
   updateCardControls();
@@ -443,7 +513,12 @@ function cancelWish() {
 
 function bindEvents() {
   musicButton.addEventListener("click", () => {
-    if (!controls.inert) soundtrack.toggle(state === "intro" ? introProgress() : null);
+    if (!controls.inert) {
+      const frameTime = performance.now();
+      soundtrack.toggle(
+        state === "intro" ? introProgress(surprise.now(frameTime), frameTime) : null,
+      );
+    }
   });
   motionPreference.addEventListener("change", updateMotionControl);
   motionButton.addEventListener("click", () => {
@@ -452,35 +527,26 @@ function bindEvents() {
     updateMotionControl();
   });
 
-  previewButton.addEventListener("click", startPreview);
-  byId("inicio").addEventListener("click", startPreview);
-  byId("directo").addEventListener("click", () => {
-    if (cover.inert) return;
-    isPreview = false;
-    isLive = false;
-    showCard(Date.now());
+  celebrationButton.addEventListener("click", playCelebration);
+  replayButton.addEventListener("click", playCelebration);
+  directButton.addEventListener("click", () => {
+    if (state !== "wait" || cover.inert || !surprise.carta) return;
+    const frameTime = performance.now();
+    if (!showCard(surprise.now(frameTime), frameTime)) return;
     if (!soundtrack.enabled) soundtrack.play(mostrarPostal);
     refresh();
     openLetter(openButton);
   });
-  byId("volver").addEventListener("click", () => {
-    const now = Date.now();
-    if (countdown.isLiveDue(now)) {
-      refresh();
-      return;
-    }
-    isLive = false;
-    isPreview = false;
-    setState("wait", now);
-    refresh();
-    previewButton.focus({ preventScroll: true });
-  });
   byId("saltar").addEventListener("click", () => {
     if (state !== "intro" || isLive) return;
-    showCard(Date.now());
+    const frameTime = performance.now();
+    if (!showCard(surprise.now(frameTime), frameTime)) return;
     if (soundtrack.enabled) soundtrack.seek(mostrarPostal);
     refresh();
     if (state === "card") openButton.focus({ preventScroll: true });
+  });
+  retryButton.addEventListener("click", () => {
+    if (surprise.failed && !surprise.carta) surprise.sync();
   });
 
   envelope.addEventListener("click", () => openLetter(envelope));
@@ -519,11 +585,17 @@ function bindEvents() {
       wishPhase === "prompt"
     )
       return;
-    stage.shoot(event.clientX, event.clientY, (Date.now() - openedAt) / 1000);
+    stage.shoot(event.clientX, event.clientY, (performance.now() - openedAt) / 1000);
   });
 
   document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("pageshow", onVisibility);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) onVisibility();
+  });
+  window.addEventListener("focus", syncOnResume);
+  window.addEventListener("online", () => {
+    if (!document.hidden) surprise.sync();
+  });
   window.addEventListener("resize", () => {
     resizeRequested = performance.now();
   });
@@ -555,7 +627,7 @@ function prepareOpeningAssets() {
 export function start() {
   stage = createCelebrationScene(canvas, photo, (family) => loadedTypefaces.has(family));
   fillContent();
-  setState("wait", openedAt);
+  setState("wait", null);
   updateAudioControl();
   prepareOpeningAssets();
   bindEvents();
