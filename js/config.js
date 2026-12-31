@@ -19,12 +19,20 @@ export const configuracion = {
   medianoche: `${anioNuevo}-01-01T00:00:00-05:00`,
   anioAnterior,
   anioNuevo,
+  portada: { duracion: 3.8 },
   intro: {
+    inicioCuenta: 3.3,
     cambioDeAnio: 13.3,
     mostrarPostal: 15.85,
   },
+  deseo: {
+    pulsacion: 1500,
+    mostrarDedicatoria: 2.6,
+  },
   musica: {
     volumen: 0.73,
+    volumenCarta: 0.28,
+    fundido: 620,
     ciclo: 42,
   },
 };
@@ -46,6 +54,20 @@ export const textos = {
   cerrarCarta: "Cerrar carta",
   fechaCarta: `1 DE ENERO DE ${anioNuevo}`,
   pedirDeseo: "Pedir un deseo",
+  momentos: {
+    antes: "Una última sorpresa antes de las doce.",
+    celebracion: "Ha llegado un nuevo comienzo.",
+    despues: "Tengo una sorpresa para ti.",
+  },
+  deseo: {
+    guia: `Cierra los ojos un instante y piensa en algo que deseas para este ${anioNuevo}.`,
+    ayuda: "Mantén presionada la estrella para enviar tu deseo al cielo.",
+    estrella: "Enviar mi deseo con la estrella",
+    enviar: "Enviar mi deseo",
+    cancelar: "Volver a la postal",
+    tituloFinal: "Que se cumpla tu deseo",
+    dedicatoriaFinal: "Que este 2027 nos regale más momentos que queramos guardar.",
+  },
   musica: {
     activar: "Activar música",
     silenciar: "Silenciar música",
@@ -60,7 +82,6 @@ export const textos = {
     medianoche: "Ya empieza el Año Nuevo en Perú.",
     celebracion: "Comienza la celebración.",
     deseo: "Has pedido un deseo.",
-    deseoCumplido: "Que se cumpla tu deseo",
     faltan: (dias, horas, minutos, segundos) =>
       `Faltan ${dias} días, ${horas} horas, ${minutos} minutos y ${segundos} segundos para el Año Nuevo en Perú.`,
   },
@@ -69,7 +90,5 @@ export const textos = {
     despedida: `Adiós, ${anioAnterior}`,
     celebracion: "Feliz Año Nuevo",
     pedirDeseo: "Pide un deseo",
-    sorpresa: "Una última sorpresa",
-    antesDeMedianoche: "antes de las doce",
   },
 };

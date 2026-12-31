@@ -4,14 +4,14 @@ const pi = Math.PI,
   tau = pi * 2;
 const clamp = (x) => Math.max(0, Math.min(1, x)),
   lerp = (a, b, n) => a + (b - a) * n;
-function smooth(a, b, clockTime) {
-  const n = clamp((clockTime - a) / (b - a));
+function smooth(a, b, value) {
+  const n = clamp((value - a) / (b - a));
   return n * n * (3 - 2 * n);
 }
 const {
   anioAnterior,
   anioNuevo,
-  intro: { cambioDeAnio },
+  intro: { inicioCuenta, cambioDeAnio },
 } = configuracion;
 const cream = "#fff1db",
   champagne = "#ffd090";
@@ -21,11 +21,11 @@ export function createCelebrationScene(canvas, photo) {
   const ctx = canvas.getContext("2d", { alpha: false });
   let sceneWidth,
     sceneHeight,
-    dpr,
     sceneUnit,
     sceneTop,
     clockTime,
     staticSky,
+    distantSky,
     photoLayer,
     clouds,
     stars = [],
@@ -34,7 +34,18 @@ export function createCelebrationScene(canvas, photo) {
     random,
     yearParticles = [],
     floatingDust = [],
-    reducedMotion = false;
+    reducedMotion = false,
+    density = 1,
+    frameDensity = 1,
+    cameraX = 0,
+    cameraY = 0,
+    pointer,
+    previousClock,
+    firelight = 0,
+    bouquetHover = false,
+    bouquetPress = -Infinity,
+    envelopeOrigin,
+    clickedShells = 0;
   const gold = ["#ffeaba", "#ffbb64", "#ffeaac", "#ffcb87", "#fff6da"];
   const rose = ["#ffc0b6", "#fe857d", "#ffb1bb", "#ffd1a2", "#ee889e"];
   const lilac = ["#eebfea", "#bea1fc", "#ffe6c8", "#ffaecd", "#fcf4dd"];
@@ -99,75 +110,115 @@ export function createCelebrationScene(canvas, photo) {
   }
 
   // Partículas y fuegos artificiales
-  function makeShell(x, y, R, pal, born, index) {
-    let rays = [];
-    const amount = (reducedMotion ? 58 : sceneWidth < 560 ? 84 : 133) * (index < 2 ? 1 : 0.75);
+  function makeShell(x, y, radius, palette, born, pattern) {
+    const rays = [];
+    const amount = Math.round((pattern === "heart" ? 118 : 132) * density);
+    const cascade = pattern === "cascade";
     for (let i = 0; i < amount; i++) {
-      const angle = (tau * (i + random() * 0.88)) / amount,
-        size = (0.34 + 0.66 * Math.sqrt(1 - random() ** 2)) * (0.84 + random() * 0.29);
-      const col = pal[Math.floor(random() * pal.length)];
+      const angle = (tau * (i + random() * 0.8)) / amount;
+      const size = (0.42 + 0.58 * Math.sqrt(1 - random() ** 2)) * (0.74 + random() * 0.28);
+      let dx = Math.cos(angle) * size;
+      let dy = Math.sin(angle) * size;
+      if (pattern === "heart") {
+        const spread = 0.83 + random() * 0.18;
+        dx = Math.sin(angle) ** 3 * spread;
+        dy = -heartCurve(angle) * 0.063 * spread + 0.14;
+      } else if (cascade) {
+        dy = dy * 0.45 - 0.28;
+      }
       rays.push({
-        x: Math.cos(angle) * size,
-        y: Math.sin(angle) * size,
-        life: 1.24 + random() * 1.28,
+        x: dx,
+        y: dy,
+        life: (cascade ? 1.93 : 1.32) + random() * 1.3,
         width: random() ** 2 * 1.37 + 0.46,
-        color: col,
+        color: palette[Math.floor(random() * palette.length)],
         jitter: random() * tau,
-        tail: 0.24 + random() * 0.4,
+        tail: (cascade ? 0.53 : 0.21) + random() * 0.42,
       });
     }
-    return { x, y, R, born, rays, pal, index };
+    return {
+      x,
+      y,
+      radius,
+      born,
+      rays,
+      palette,
+      gravity: (cascade ? 0.16 : pattern === "heart" ? 0.048 : 0.078) * radius,
+      duration: cascade ? 3.24 : 2.63,
+    };
   }
-  function burst(shell, age) {
-    const { x, y, R, rays, pal } = shell;
-    if (age > 2.55 || age < -0.76) return;
+  function burst(shell, age, intensity) {
+    const { x, y, radius, rays, palette, gravity, duration } = shell;
+    if (age > duration || age < -0.76 || intensity <= 0) return;
     if (age < 0) {
-      const d = -age / 0.76;
-      for (let i = 0; i < 23; i++) {
-        const s = d + 0.012 * i;
-        if (s > 1) break;
-        const X = x - 0.17 * R * s,
-          Y = y + R * (s + s * s) * 0.96;
-        glow(X, Y, 3.4, pal[2], 0.64 * (1 - i / 23));
-        circle(X, Y, 0.9, pal[3], 1 - i / 23);
-        if (!i) glow(X, Y, 11, pal[1], 0.8);
+      const distance = -age / 0.76;
+      for (let i = 0; i < 16; i++) {
+        const along = distance + 0.016 * i;
+        if (along > 1) break;
+        const px = x - 0.17 * radius * along;
+        const py = y + radius * (along + along * along) * 0.96;
+        const strength = intensity * (1 - i / 16);
+        glow(px, py, 3.4, palette[2], 0.64 * strength);
+        circle(px, py, 0.9, palette[3], strength);
+        if (!i) glow(px, py, 11, palette[1], 0.8 * strength);
       }
       return;
     }
-    glow(x, y, R * 1.35, pal[1], 0.27 * Math.exp(-age * 1.3));
-    glow(x, y, R * 0.3, pal[0], 0.95 * Math.exp(-age * 7));
+    const flash = Math.exp(-age * 1.9) * intensity;
+    firelight = Math.min(1, firelight + flash * 0.63);
+    glow(x, y, radius * 1.42, palette[1], 0.24 * flash);
+    glow(x, y, radius * 0.3, palette[0], 0.83 * intensity * Math.exp(-age * 7));
+    ellipseGlow(
+      ctx,
+      x,
+      sceneTop + sceneUnit * 88,
+      radius * 1.36,
+      3.6 * sceneUnit,
+      palette[1],
+      0.11 * flash,
+    );
+    ellipseGlow(ctx, x, y + radius * 0.52, radius * 2.1, radius * 2.2, palette[1], 0.055 * flash);
     const speed = 1 - Math.exp(-age * 2.29);
-    const drop = 0.085 * age * age * R;
-    const width = Math.min(1.4, R / 101);
+    const drop = gravity * age * age;
+    const width = Math.min(1.5, radius / 96);
+    const count = Math.max(1, Math.floor(rays.length * frameDensity));
+    const segments = density * frameDensity < 0.78 ? 3 : 4;
     ctx.lineCap = "round";
-    for (const ray of rays) {
+    for (let index = 0; index < count; index++) {
+      const ray = rays[Math.floor((index * rays.length) / count)];
       if (age > ray.life) continue;
       const bright = clamp((ray.life - age) * 1.42);
       const flicker = age > 0.64 ? 0.42 + 0.58 * Math.sin(ray.jitter + age * 16) ** 2 : 1;
-      const opacity = bright * flicker;
-      const X = x + ray.x * R * speed,
-        Y = y + ray.y * R * speed + drop;
-      const len = ray.tail * clamp(age * 3) * (0.78 + 0.22 * speed);
-      for (let i = 0; i < 5; i++) {
-        const s = Math.max(0, age - (len * (i + 1)) / 5),
-          d = 1 - Math.exp(-s * 2.29);
-        const X0 = x + ray.x * R * d,
-          Y0 = y + ray.y * R * d + 0.085 * s * s * R;
-        const b = Math.max(0, age - (len * i) / 5),
-          e = 1 - Math.exp(-b * 2.29);
-        ctx.globalAlpha = opacity * (0.86 - i * 0.15);
+      const opacity = intensity * bright * flicker;
+      const px = x + ray.x * radius * speed;
+      const py = y + ray.y * radius * speed + drop;
+      const duration = ray.tail * clamp(age * 3) * (0.78 + 0.22 * speed);
+      let lastX = px;
+      let lastY = py;
+      for (let i = 1; i <= segments; i++) {
+        const past = Math.max(0, age - (duration * i) / segments);
+        const distance = radius * (1 - Math.exp(-past * 2.29));
+        const tailX = x + ray.x * distance;
+        const tailY = y + ray.y * distance + gravity * past ** 2;
+        ctx.globalAlpha = opacity * (0.91 - (0.69 * i) / segments);
         ctx.strokeStyle = ray.color;
-        ctx.lineWidth = (0.95 - i * 0.12) * ray.width * width;
+        ctx.lineWidth = (1.02 - (0.64 * i) / segments) * ray.width * width;
         ctx.beginPath();
-        ctx.moveTo(X0, Y0);
-        ctx.lineTo(x + ray.x * R * e, y + ray.y * R * e + 0.085 * b * b * R);
+        ctx.moveTo(lastX, lastY);
+        ctx.lineTo(tailX, tailY);
         ctx.stroke();
-        if (ray.width > 1.15 && i % 2 === 0)
-          circle(X0, Y0, width * 0.52, ray.color, opacity * 0.85);
+        lastX = tailX;
+        lastY = tailY;
       }
-      if (ray.width > 0.79) glow(X, Y, ray.width * width * 5.4, ray.color, 0.59 * opacity);
-      circle(X, Y, width * ray.width * 0.92, ray.color, opacity);
+      if (ray.width > 1) glow(px, py, ray.width * width * 5.2, ray.color, 0.57 * opacity);
+      circle(px, py, width * ray.width * 0.88, ray.color, opacity);
     }
+  }
+
+  function heartCurve(angle) {
+    return (
+      13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle)
+    );
   }
   function paintText(c, str, x, y, font, size, ink, opacity = 1, tracking = 0, style = "normal") {
     if (opacity <= 0 || !str) return;
@@ -251,7 +302,7 @@ export function createCelebrationScene(canvas, photo) {
   function background() {
     photoLayer = createLayer(390, 458);
     const layer = photoLayer.getContext("2d");
-    if (photo.width) {
+    if (photo.naturalWidth) {
       layer.drawImage(photo, 411, 172, 390, 458, 0, 0, 390, 458);
       const floor = layer.createLinearGradient(0, 366, 0, 454);
       floor.addColorStop(0, "#00000000");
@@ -270,9 +321,8 @@ export function createCelebrationScene(canvas, photo) {
         layer.fillRect(0, 0, 390, 458);
       }
     }
-    staticSky = createLayer(sceneWidth * dpr, sceneHeight * dpr);
+    staticSky = createLayer(sceneWidth, sceneHeight);
     const c = staticSky.getContext("2d");
-    c.scale(dpr, dpr);
     let g = c.createLinearGradient(0, 0, 0, sceneHeight);
     g.addColorStop(0, "#0d1027");
     g.addColorStop(0.35, "#1b152b");
@@ -310,16 +360,18 @@ export function createCelebrationScene(canvas, photo) {
     );
     stars = [];
     floatingDust = [];
-    for (let i = 0; i < Math.min(3000, (sceneWidth * sceneHeight) / 390); i++) {
+    distantSky = createLayer(sceneWidth, sceneHeight);
+    const distance = distantSky.getContext("2d");
+    for (let i = 0; i < Math.min(2550 * density, (sceneWidth * sceneHeight) / 300); i++) {
       const x = random() * sceneWidth,
         y = random() * sceneHeight,
         r = (0.15 + random() ** 4 * 0.94) * Math.min(1.3, sceneUnit / 8);
       const color = random() < 0.7 ? "#ffda99" : "#e7d6ff",
         d = random();
-      circle(x, y, r, color, 0.04 + 0.48 * d, c);
-      if (r > 0.61 && d > 0.57) glow(x, y, 4 * r, color, 0.26, c);
+      circle(x, y, r, color, 0.09 + 0.59 * d, distance);
+      if (r > 0.61 && d > 0.57) glow(x, y, 4 * r, color, 0.28, distance);
     }
-    for (let i = 0; i < Math.min(158, 50 + (sceneWidth * sceneHeight) / 14000); i++) {
+    for (let i = 0; i < Math.min(144 * density, 62 + (sceneWidth * sceneHeight) / 13000); i++) {
       const x = random() * sceneWidth,
         y = random() * sceneHeight;
       if (
@@ -334,12 +386,13 @@ export function createCelebrationScene(canvas, photo) {
         phase: random() * tau,
         rate: random() * 1.3 + 0.55,
         size: (random() ** 3 * 0.53 + 0.065) * sceneUnit,
+        ignition: random() * 1.72,
       });
     }
     // Filamentos de polvo de estrellas en los extremos del cielo.
     for (const d of [-1, 1]) {
       const offset = d < 0 ? 0.85 : 0.77;
-      for (let j = 0; j < 5; j++) {
+      for (let j = 0; j < 4; j++) {
         const x = sceneWidth / 2 + d * (sceneWidth * 0.5 + 6 * sceneUnit),
           y = sceneHeight * offset;
         const rx = sceneWidth * 0.52 + j * sceneUnit,
@@ -358,7 +411,7 @@ export function createCelebrationScene(canvas, photo) {
           0.1 + j * 0.012,
           sceneUnit * (j === 1 ? 0.1 : 0.045),
         );
-        for (let n = 0; n < 156; n++) {
+        for (let n = 0; n < 140 * density; n++) {
           const w = random() * tau,
             v = Math.cos(w) * rx,
             z = Math.sin(w) * ry + (random() - 0.5) * (random() ** 2 * 3.3) * sceneUnit;
@@ -370,117 +423,191 @@ export function createCelebrationScene(canvas, photo) {
         }
       }
     }
-    for (let i = 0; i < 105; i++)
+    for (let i = 0; i < 106 * density; i++)
       floatingDust.push({ a: random() * tau, s: random(), x: random(), y: random(), k: random() });
     const compact = sceneWidth / sceneUnit < 79;
     const edge = Math.min(sceneWidth * 0.417, Math.max(sceneUnit * 30, sceneWidth * 0.286)),
       r = Math.min(0.238 * sceneWidth, 17.7 * sceneUnit);
     shells = [
-      [-1, 0.99, compact ? 40 : 30, 1.02, 0, 0.035],
-      [1, 0.98, compact ? 28 : 38, 0.95, 1, 0.22],
-      [1, 0.74, compact ? 57 : 18, 0.76, 0, 1.59],
-      [-1, 0.82, compact ? 14 : 52, 0.66, 1, 2.65],
-      [1, 1.18, compact ? 11 : 57, 0.9, 3, 3.74],
-      [-1, 1.09, compact ? 58 : 17, 0.72, 0, 4.89],
-      [1, 1.04, compact ? 37 : 33, 0.7, 0, 5.74],
-      [-1, 0.91, compact ? 32 : 38, 0.77, 3, 6.3],
-    ].map(([d, f, y, s, p, delay], i) => ({
+      [-1, 0.99, compact ? 41 : 34, 1.02, 0, 0.035, "round"],
+      [1, 0.98, compact ? 29 : 41, 1.08, 1, 0.28, "heart"],
+      [1, 0.76, compact ? 57 : 23, 0.94, 0, 2.13, "cascade"],
+      [-1, 0.89, compact ? 17 : 52, 0.72, 1, 3.22, "round"],
+      [1, 1.06, compact ? 17 : 56, 0.87, 3, 4.38, "round"],
+      [-1, 1.09, compact ? 57 : 21, 0.86, 0, 5.34, "cascade"],
+      [1, 1.04, compact ? 38 : 35, 0.76, 0, 6.36, "round"],
+      [-1, 0.91, compact ? 31 : 43, 0.75, 1, 7.21, "heart"],
+    ].map(([d, f, y, s, p, delay, pattern]) => ({
       ...makeShell(
         sceneWidth * 0.5 + d * edge * f,
         sceneTop + sceneUnit * y,
         r * s,
         palettes[p],
         0,
-        i,
+        pattern,
       ),
       delay,
     }));
-    clouds = createLayer(sceneWidth * dpr, sceneHeight * dpr);
+    clouds = createLayer(Math.min(sceneWidth, 108 * sceneUnit), 26 * sceneUnit);
     const a = clouds.getContext("2d");
-    a.scale(dpr, dpr);
     a.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 540; i++) {
-      const x = (random() - 0.5) * Math.min(sceneWidth * 1.25, 102 * sceneUnit),
+    for (let i = 0; i < 380 * density; i++) {
+      const x = (random() - 0.5) * clouds.width,
         y = (random() - 0.44) * (sceneUnit * 1.6 + Math.abs(x) * 0.23);
       if (Math.abs(x) < sceneUnit * 5.8) continue;
       const r = (0.015 + random() ** 4 * 0.128) * sceneUnit;
-      circle(sceneWidth * 0.5 + x, sceneHeight * 0.5 + y, r, champagne, random() * 0.6, a);
+      circle(clouds.width / 2 + x, clouds.height / 2 + y, r, champagne, random() * 0.6, a);
       if (r > 0.1 * sceneUnit)
-        glow(sceneWidth * 0.5 + x, sceneHeight * 0.5 + y, r * 7, "#ff9e52", 0.44, a);
+        glow(clouds.width / 2 + x, clouds.height / 2 + y, r * 7, "#ff9e52", 0.44, a);
     }
     ellipseGlow(
       a,
-      sceneWidth * 0.5,
-      sceneHeight * 0.5,
+      clouds.width / 2,
+      clouds.height / 2,
       35 * sceneUnit,
       4 * sceneUnit,
       "#f3a358",
       0.29,
     );
   }
-  function sceneBase() {
+  function followCamera() {
+    if (reducedMotion) {
+      cameraX = 0;
+      cameraY = 0;
+      return;
+    }
+    const elapsed = Math.min(0.22, Math.max(0, clockTime - (previousClock ?? clockTime - 0.03)));
+    const ease = 1 - Math.exp(-elapsed * 5.6);
+    const targetX = pointer?.x ?? Math.sin(clockTime * 0.29) * 0.43;
+    const targetY = pointer?.y ?? Math.cos(clockTime * 0.23) * 0.31;
+    cameraX = lerp(cameraX, targetX, ease);
+    cameraY = lerp(cameraY, targetY, ease);
+    previousClock = clockTime;
+  }
+
+  function meteor(strength) {
+    if (reducedMotion) return;
+    const cycle = Math.floor((clockTime + 11) / 19.7);
+    const age = (clockTime + 11) % 19.7;
+    if (age > 0.95) return;
+    const side = cycle % 2 === 0 ? -1 : 1;
+    const x = sceneWidth * (side < 0 ? 0.035 : 0.965) - side * sceneWidth * 0.23 * age;
+    const y = sceneHeight * 0.15 + age * sceneHeight * 0.15;
+    const alpha = strength * smooth(0, 0.13, age) * (1 - smooth(0.53, 0.95, age));
+    const length = Math.min(sceneWidth * 0.23, sceneUnit * 12) * smooth(0, 0.29, age);
+    if (!length || alpha <= 0) return;
+    const trail = ctx.createLinearGradient(x + side * length, y - length * 0.43, x, y);
+    trail.addColorStop(0, "#ffbb7000");
+    trail.addColorStop(0.76, "#ffd8a17d");
+    trail.addColorStop(1, "#fff3d8");
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = trail;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + side * length, y - length * 0.43);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    spark(x, y, sceneUnit * 0.62, alpha, "#fff5d7");
+  }
+
+  function sceneBase(coverAge) {
+    followCamera();
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
     ctx.drawImage(staticSky, 0, 0, sceneWidth, sceneHeight);
+    if (coverAge < 1.42) {
+      ctx.globalAlpha = 0.32 * (1 - smooth(0, 1.42, coverAge));
+      ctx.fillStyle = "#0b0919";
+      ctx.fillRect(0, 0, sceneWidth, sceneHeight);
+    }
     ctx.globalCompositeOperation = "lighter";
-    for (const s of stars) {
+    ctx.globalAlpha = 0.32 + 0.68 * smooth(0.12, 1.83, coverAge);
+    ctx.drawImage(distantSky, cameraX * 2.5, cameraY * 2, sceneWidth, sceneHeight);
+    const middle = sceneUnit * 0.85;
+    const near = sceneUnit * 1.65;
+    const starCount = Math.ceil(stars.length * frameDensity);
+    for (let i = 0; i < starCount; i++) {
+      const s = stars[i];
       const b = 0.52 + 0.45 * Math.sin(s.phase + clockTime * s.rate);
-      spark(s.x, s.y, s.size * (0.7 + 0.4 * b), b, "#ffebb6");
+      const ignition = 0.13 + 0.87 * smooth(s.ignition, s.ignition + 0.66, coverAge);
+      spark(
+        s.x + cameraX * middle,
+        s.y + cameraY * middle,
+        s.size * (0.7 + 0.4 * b),
+        b * ignition,
+        "#ffebb6",
+      );
     }
-    for (const f of floatingDust) {
-      const x = f.x * sceneWidth + Math.sin(f.a + clockTime * 0.46) * 1.9 * sceneUnit,
-        y = ((f.y + 1 - ((clockTime * (0.007 + 0.005 * f.s)) % 1)) % 1) * sceneHeight;
+    const dustCount = Math.ceil(floatingDust.length * frameDensity);
+    for (let i = 0; i < dustCount; i++) {
+      const f = floatingDust[i];
+      const x =
+        f.x * sceneWidth + Math.sin(f.a + clockTime * 0.46) * 1.45 * sceneUnit + cameraX * near;
+      const y =
+        ((f.y + 1 - ((clockTime * (0.007 + 0.005 * f.s)) % 1)) % 1) * sceneHeight + cameraY * near;
       if (Math.abs(x - sceneWidth * 0.5) < sceneUnit * 15) continue;
-      const a = (0.55 + 0.45 * Math.sin(clockTime * 1.4 + f.a)) * 0.66;
+      const a =
+        (0.55 + 0.45 * Math.sin(clockTime * 1.4 + f.a)) * 0.69 * smooth(0.45, 2.6, coverAge);
       glow(x, y, (0.3 + f.k * 0.85) * sceneUnit, "#ffac57", a * 0.55);
-      circle(x, y, (0.035 + 0.084 * f.k) * sceneUnit, cream, a);
+      circle(x, y, (0.042 + 0.1 * f.k) * sceneUnit, cream, a * 0.88);
     }
+    meteor(smooth(0.7, 2.45, coverAge));
   }
-  function fireworks(time, cover = false) {
+  function fireworks(time, cover, intensity) {
+    firelight = 0;
+    const period = 8.5;
     for (const s of shells) {
-      const k = ((time - s.delay + 0.76 + 72) % 7.2) - 0.76;
+      const k = ((time - s.delay + 0.76 + period) % period) - 0.76;
       if (!cover && time < s.delay - 0.76) continue;
-      burst(s, k);
+      burst(s, k, intensity);
     }
-    interactiveShells = interactiveShells.filter((s) => clockTime - s.born < 2.55);
-    for (const s of interactiveShells) burst(s, clockTime - s.born);
+    interactiveShells = interactiveShells.filter((s) => clockTime - s.born < s.duration);
+    for (const s of interactiveShells) {
+      const distance = Math.abs(s.x - sceneWidth / 2) / sceneUnit;
+      burst(s, clockTime - s.born, intensity * (0.64 + 0.36 * smooth(11, 24, distance)));
+    }
     ctx.globalCompositeOperation = "source-over";
-    if (sceneWidth < 78 * sceneUnit) {
-      ellipseGlow(
-        ctx,
-        sceneWidth / 2,
-        sceneTop + 23 * sceneUnit,
-        27 * sceneUnit,
-        20 * sceneUnit,
-        "#170f20",
-        0.62,
-      );
-      ellipseGlow(
-        ctx,
-        sceneWidth / 2,
-        sceneTop + 54 * sceneUnit,
-        24 * sceneUnit,
-        32 * sceneUnit,
-        "#110c19",
-        0.83,
-      );
-    }
+    const compact = sceneWidth < 78 * sceneUnit;
+    ellipseGlow(
+      ctx,
+      sceneWidth / 2,
+      sceneTop + 21 * sceneUnit,
+      31 * sceneUnit,
+      25 * sceneUnit,
+      "#140f22",
+      compact ? 0.63 : 0.39,
+    );
+    ellipseGlow(
+      ctx,
+      sceneWidth / 2,
+      sceneTop + 65 * sceneUnit,
+      29 * sceneUnit,
+      32 * sceneUnit,
+      "#110c19",
+      compact ? 0.64 : 0.35,
+    );
   }
   function shoot(x, y, when = clockTime) {
     if (interactiveShells.length >= 4) interactiveShells.shift();
+    const patterns = ["round", "cascade", "round", "heart", "round"];
+    const pattern = patterns[clickedShells++ % patterns.length];
     interactiveShells.push(
       makeShell(
         x,
         y,
         Math.min(sceneWidth, sceneHeight) * 0.18,
-        palettes[Math.floor(random() * 4)],
+        pattern === "cascade"
+          ? gold
+          : pattern === "heart"
+            ? rose
+            : palettes[Math.floor(random() * palettes.length)],
         when,
-        0,
+        pattern,
       ),
     );
   }
   function figure(base, scale, opacity, light) {
-    if (opacity <= 0 || !photo.width) return;
+    if (opacity <= 0 || !photo.naturalWidth) return;
     const x = sceneWidth / 2,
       y = sceneTop + base * sceneUnit,
       unit = scale * sceneUnit;
@@ -509,23 +636,54 @@ export function createCelebrationScene(canvas, photo) {
       unit * 22,
       unit * 28,
       "#ff9664",
-      opacity * (0.13 + light * 0.11),
+      opacity * (0.16 + light * 0.095 + firelight * 0.19),
     );
-    ctx.globalAlpha = opacity;
-    ctx.drawImage(clouds, 0, y - sceneHeight / 2, sceneWidth, sceneHeight);
-    ctx.globalCompositeOperation = "screen";
-    // Se utiliza directamente la imagen que acompaña a la postal. Mantener las proporciones.
-    ctx.drawImage(photoLayer, x - 19.5 * unit, y - 36.5 * unit, 39 * unit, 45.8 * unit);
-    ctx.globalCompositeOperation = "lighter";
     ellipseGlow(
       ctx,
-      x + 10 * unit,
-      y - 23 * unit,
-      unit * 6,
-      unit * 6,
-      "#ffb340",
-      (0.045 + light * 0.12) * opacity,
+      x,
+      y + 0.7 * unit,
+      unit * 21,
+      unit * 3.4,
+      "#ffc680",
+      opacity * (0.11 + firelight * 0.12),
     );
+    ctx.globalAlpha = opacity * 0.85;
+    ctx.drawImage(clouds, x - clouds.width / 2, y - clouds.height / 2);
+    ctx.globalCompositeOperation = "screen";
+    // Se utiliza directamente la imagen que acompaña a la postal. Mantener las proporciones.
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(photoLayer, x - 19.5 * unit, y - 36.5 * unit, 39 * unit, 45.8 * unit);
+    ctx.globalCompositeOperation = "lighter";
+    const flowersX = x + 9 * unit;
+    const flowersY = y - 22 * unit;
+    const pressAge = clockTime - bouquetPress;
+    const reaction =
+      (bouquetHover ? 0.39 + 0.1 * Math.sin(clockTime * 2.7) : 0) +
+      0.62 * Math.exp(-Math.max(0, pressAge) * 2.65);
+    ellipseGlow(
+      ctx,
+      flowersX,
+      flowersY,
+      unit * 8.5,
+      unit * 6.8,
+      "#ffb340",
+      (0.075 + light * 0.1 + firelight * 0.14 + reaction * 0.43) * opacity,
+    );
+    for (const [dx, dy, phase] of [
+      [-2.3, -0.6, 0],
+      [1.1, -2.8, 2.1],
+      [4.4, 0.35, 4.7],
+    ]) {
+      const blink = Math.max(0, Math.sin(clockTime * 1.9 + phase)) ** 6;
+      spark(
+        flowersX + dx * unit,
+        flowersY + dy * unit,
+        unit * (0.38 + reaction * 0.32),
+        opacity * (0.41 * blink + reaction * 0.55),
+        "#fff0bc",
+      );
+    }
+    if (!reducedMotion) petals(flowersX, flowersY, unit, opacity, pressAge);
     spark(
       x + 14.9 * unit,
       y - 20.8 * unit,
@@ -540,22 +698,53 @@ export function createCelebrationScene(canvas, photo) {
     );
     ctx.restore();
   }
-  function swingEnvelope(x, y, sc, opacity) {
+
+  function petals(x, y, unit, opacity, pressAge) {
+    const colors = ["#ffd9a0", "#eebfea", "#ffbc9c", "#ffce8b"];
+    for (let i = 0; i < colors.length; i++) {
+      const ambientAge = (clockTime + 1.76 - i * 0.29 + 7.35) % 7.35;
+      const age = pressAge < 1.88 ? pressAge - i * 0.08 : ambientAge;
+      if (age < 0 || age > 1.78) continue;
+      const dx = (i - 1.46) * 2.9 * age + 2.1 * Math.sin(age * 2.2 + i);
+      const dy = -1.5 * age + age * age * 4.2;
+      const alpha = smooth(0, 0.16, age) * (1 - smooth(1.02, 1.78, age)) * opacity;
+      const px = x + dx * unit;
+      const py = y + dy * unit;
+      ctx.globalAlpha = alpha * 0.68;
+      ctx.fillStyle = colors[i];
+      ctx.beginPath();
+      ctx.ellipse(
+        px,
+        py,
+        (0.25 + 0.06 * i) * unit,
+        (0.13 + 0.05 * Math.sin(age * 5 + i)) * unit,
+        age * 3.3 + i,
+        0,
+        tau,
+      );
+      ctx.fill();
+      glow(px, py, unit * 0.78, colors[i], alpha * 0.17);
+    }
+  }
+
+  function swingEnvelope(anchorX, anchorY, unit, opacity) {
     if (opacity <= 0) return;
+    const lean = 0.36 * Math.sin(clockTime * 1.54) + 0.06 * Math.sin(clockTime * 3.08);
+    const x = anchorX + Math.sin(lean) * unit * 4.75;
+    const y = anchorY + Math.cos(lean) * unit * 4.05;
+    const angle = 0.13 - lean * 0.7;
+    envelopeOrigin = { x: x - Math.sin(angle) * unit * 2.6, y: y + Math.cos(angle) * unit * 2.6 };
     ctx.save();
-    ctx.translate(sceneWidth / 2 + x * sceneUnit, sceneTop + y * sceneUnit);
-    ctx.scale(sc * sceneUnit, sc * sceneUnit);
     ctx.globalAlpha = opacity;
     ctx.strokeStyle = "#ffce84";
-    ctx.lineWidth = 0.12;
+    ctx.lineWidth = unit * 0.1;
     ctx.beginPath();
-    ctx.moveTo(0, 0.3);
-    ctx.bezierCurveTo(1.5, -0.4, 7.8, 0.6, 6.3, 1.65);
-    ctx.bezierCurveTo(4.6, 2.9, 4.3, -1.1, 5.4, 0.18);
-    ctx.quadraticCurveTo(6.2, 1.1, 5.3, 3.9);
+    ctx.moveTo(anchorX - unit * 1.35, anchorY - unit * 0.4);
+    ctx.bezierCurveTo(anchorX + unit * 1.7, anchorY - unit, x - unit * 0.95, y - unit * 1.7, x, y);
     ctx.stroke();
-    ctx.translate(5.3, 3.1);
-    ctx.rotate(0.185 + 0.075 * Math.sin(clockTime * 1.7));
+    ctx.translate(x, y);
+    ctx.scale(unit, unit);
+    ctx.rotate(angle);
     ctx.fillStyle = "#602813";
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(-4, 0.28, 8, 5.3, 0.26);
@@ -600,9 +789,9 @@ export function createCelebrationScene(canvas, photo) {
     const x = sceneWidth * 0.5,
       y = sceneTop + 48 * sceneUnit,
       r = 18.45 * sceneUnit;
-    const part = clamp((sec - 3.3) / 10),
+    const part = clamp((sec - inicioCuenta) / (cambioDeAnio - inicioCuenta)),
       n = Math.max(1, Math.ceil(cambioDeAnio - sec - 1e-6));
-    const phase = sec - 3.3 - Math.floor(sec - 3.3);
+    const phase = sec - inicioCuenta - Math.floor(sec - inicioCuenta);
     const flash = reducedMotion ? 0 : Math.exp(-phase * 5.75);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -675,7 +864,7 @@ export function createCelebrationScene(canvas, photo) {
     }
     const old = read(anioAnterior),
       next = read(anioNuevo);
-    const count = reducedMotion ? 360 : sceneWidth < 600 ? 1080 : 1780;
+    const count = Math.round(1700 * density);
     yearParticles = Array.from({ length: count }, (_, i) => ({
       a: old[Math.floor((i / count) * old.length)],
       b: next[Math.floor((i / count) * next.length)],
@@ -691,7 +880,9 @@ export function createCelebrationScene(canvas, photo) {
     if (a <= 0 || reducedMotion) return;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    for (const p of yearParticles) {
+    const count = Math.ceil(yearParticles.length * frameDensity);
+    for (let index = 0; index < count; index++) {
+      const p = yearParticles[Math.floor((index * yearParticles.length) / count)];
       const q = p.h + k * 3.1,
         d = spin * (0.36 + 9 * p.k * p.k);
       const x = sceneWidth * 0.5 + sceneUnit * (lerp(p.a[0], p.b[0], k) * sc + Math.cos(q) * d);
@@ -712,73 +903,132 @@ export function createCelebrationScene(canvas, photo) {
   function year(y, sc, opacity, word = anioNuevo) {
     title(word, y, 17.1 * sc, "Anio", opacity, goldPaint(y - 13 * sc, y), -0.5 * sc);
   }
-  function evening(delta, cover, wished) {
-    const on = cover ? 1 : smooth(0.48, 1.95, delta);
-    const base = cover ? 65.7 : 74.6;
-    const size = cover ? 0.878 : 1;
-    let opacity = 1 - smooth(0, 0.55, wished);
-    const progress = cover ? 1 : smooth(0.26, 1.89, delta);
-    const line = cover ? 29.1 : lerp(54.3, 33.55, progress);
-    const sc = cover ? 0.846 : lerp(1.07, 0.97, progress);
-    const v = cover ? 1 : 1 - smooth(-0.32, 0.035, delta);
-    if (!cover && delta < 0.1) year(line, sc, v * smooth(-0.36, -0.22, delta), anioAnterior);
-    if (!cover) magic(delta, line, sc);
-    year(line, sc, opacity * (cover ? 1 : smooth(0.33, 1.29, delta)));
-    const e = on * opacity;
-    rule(cover ? 6.1 : 7.75, e);
-    title(
-      cover ? textos.escena.portada : textos.escena.celebracion,
-      cover ? 15.8 : 17.35,
-      cover ? 7.05 : 6.82,
-      "Saludo",
-      e,
-      cream,
-      -0.2,
+
+  function assembleYear(age, line, scale) {
+    const light = smooth(0.36, 1.16, age) * (1 - smooth(2.3, 3.15, age));
+    if (light <= 0 || reducedMotion) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const count = Math.ceil(yearParticles.length * frameDensity);
+    for (let index = 0; index < count; index++) {
+      const p = yearParticles[Math.floor((index * yearParticles.length) / count)];
+      const arrival = smooth(0.6 + p.k * 0.62, 2.04 + p.k * 0.58, age);
+      const distance = (1 - arrival) * (11 + p.k * 35);
+      const angle = p.h + (1 - arrival) * 1.7;
+      const x = sceneWidth / 2 + sceneUnit * (p.b[0] * scale + Math.cos(angle) * distance);
+      const y = sceneTop + sceneUnit * (line + p.b[1] * scale + Math.sin(angle) * distance * 0.56);
+      const alpha = light * (0.43 + 0.54 * p.k);
+      circle(x, y, sceneUnit * p.size * 1.12, p.k > 0.7 ? cream : champagne, alpha);
+      if (index % 15 === 0) glow(x, y, sceneUnit * p.size * 5.8, "#ffc462", alpha * 0.56);
+    }
+    ctx.restore();
+  }
+
+  function portraitLight() {
+    return 0.48 + 0.22 * Math.sin(2.05 * clockTime) + 0.17 * Math.cos(3.03 * clockTime);
+  }
+
+  function paintCover(age) {
+    const titleOpacity = 0.22 + 0.78 * smooth(0.49, 1.48, age);
+    const subtitleOffset = 1.4 * (1 - smooth(0.23, 1.58, age));
+    const line = 30.15;
+    const scale = 0.91;
+    rule(6.65, titleOpacity);
+    title(textos.escena.portada, 15.9 + subtitleOffset, 7.1, "Saludo", titleOpacity, cream, -0.18);
+    assembleYear(age, line, scale);
+    year(line, scale, smooth(1.62, 2.94, age));
+    const reveal = smooth(1.44, 3.52, age);
+    figure(64.6 + (1 - reveal) * 1.65, 0.9, reveal, portraitLight());
+    const shine = smooth(2.37, 3.67, age);
+    spark(
+      sceneWidth / 2 - sceneUnit * 16.55,
+      sceneTop + (line - 2.6) * sceneUnit,
+      1.08 * sceneUnit,
+      shine * (0.72 + 0.25 * Math.sin(clockTime * 1.6)),
     );
-    if (e > 0) {
+    spark(
+      sceneWidth / 2 + sceneUnit * 18.25,
+      sceneTop + (line - 9.9) * sceneUnit,
+      1.21 * sceneUnit,
+      shine * (0.73 + 0.21 * Math.cos(clockTime * 1.7)),
+    );
+  }
+
+  function evening(delta, age, prompt, letterOpen) {
+    const progress = smooth(0.26, 1.89, delta);
+    const line = lerp(54.3, 32.65, progress);
+    const sc = lerp(1.07, 0.97, progress);
+    const opacity = prompt ? 0 : 1 - smooth(0, 0.55, age);
+    const old = 1 - smooth(-0.32, 0.035, delta);
+    if (delta < 0.1) year(line, sc, old * smooth(-0.36, -0.22, delta), anioAnterior);
+    magic(delta, line, sc);
+    year(line, sc, opacity * smooth(0.33, 1.29, delta));
+    const titleOpacity = opacity * smooth(0.48, 1.95, delta);
+    rule(7.75, titleOpacity);
+    title(textos.escena.celebracion, 17.35, 6.82, "Saludo", titleOpacity, cream, -0.2);
+    if (titleOpacity > 0) {
       spark(
         sceneWidth / 2 - 15.49 * sceneUnit * sc,
         sceneTop + (line - 4.2) * sceneUnit,
         sceneUnit * 1.43,
-        e * (0.65 + 0.32 * Math.sin(2 * clockTime)),
+        titleOpacity * (0.65 + 0.32 * Math.sin(2 * clockTime)),
       );
       spark(
         sceneWidth / 2 + 17 * sceneUnit * sc,
         sceneTop + (line - 10) * sceneUnit,
         sceneUnit * 1.61,
-        e * (0.69 + 0.29 * Math.cos(2 * clockTime)),
+        titleOpacity * (0.69 + 0.29 * Math.cos(2 * clockTime)),
       );
     }
-    const f = cover ? 1 : smooth(0.85, 2.36, delta),
-      shrink = smooth(0, 0.88, wished);
-    const y = base + 3.6 * (1 - f) + shrink * 2.8;
-    const scale = size * (0.89 + 0.11 * f) * (1 - shrink * 0.09);
-    figure(y, scale, f, 0.4 + 0.34 * Math.sin(4.34 * clockTime) + 0.26 * Math.sin(5.2 * clockTime));
-    if (!cover) swingEnvelope(3, y - 12.76, 0.98, opacity * smooth(1.63, 2.58, delta));
+    const f = smooth(0.85, 2.36, delta);
+    const shrink = smooth(0, 0.88, age);
+    const y = 74.6 + 3.6 * (1 - f) + shrink * 2.55;
+    const scale = (0.89 + 0.11 * f) * (1 - shrink * 0.13);
+    figure(y, scale, f * (prompt ? 0.44 : 1), portraitLight());
+    if (!prompt && !letterOpen && age < 0) {
+      swingEnvelope(
+        sceneWidth / 2 + 9.35 * sceneUnit,
+        sceneTop + (y - 12.8) * sceneUnit,
+        0.92 * sceneUnit,
+        smooth(1.52, 2.54, delta),
+      );
+    }
   }
 
   // Corazón de estrellas
   function heartPoint(a, s = 1) {
     return [
       sceneWidth * 0.5 + 12 * sceneUnit * Math.sin(a) ** 3 * s,
-      sceneTop +
-        sceneUnit *
-          (19.75 -
-            (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) *
-              0.69 *
-              s),
+      sceneTop + sceneUnit * (19.75 - heartCurve(a) * 0.69 * s),
     ];
   }
-  function wish(age) {
-    if (age < 0) return;
+  function gatherWish(origin, progress) {
+    if (!origin || !progress || reducedMotion) return;
+    const x = origin.x * sceneWidth;
+    const y = origin.y * sceneHeight;
+    const count = Math.round((12 + 42 * progress) * density * frameDensity);
+    for (let i = 0; i < count; i++) {
+      const angle = i * 2.39996 + clockTime * (0.55 + (i % 4) * 0.14);
+      const distance = sceneUnit * (7 + (i % 9) * 1.74) * (1 - progress * 0.55);
+      const px = x + Math.cos(angle) * distance;
+      const py = y + Math.sin(angle) * distance * 0.8;
+      const alpha = progress * (0.43 + 0.47 * Math.sin(clockTime * 3.8 + i) ** 2);
+      spark(px, py, sceneUnit * 0.35, alpha);
+    }
+  }
+
+  function wish(age, origin) {
     const progress = clamp((age - 0.92) / 1.26);
     if (age < 1.35) {
+      const startX = origin ? origin.x * sceneWidth : sceneWidth / 2;
+      const startY = origin ? origin.y * sceneHeight : sceneTop + sceneUnit * 50.5;
+      const [destinationX, destinationY] = heartPoint(0);
       for (let m = 0; m < 36; m++) {
         const k = clamp((age - m * 0.009) / 0.92);
         if (!k || k === 1) continue;
         const a = 1 - (1 - k) ** 2;
-        const x = sceneWidth * 0.5 + sceneUnit * (9 * (1 - a) + 8 * Math.sin(pi * a));
-        const y = sceneTop + sceneUnit * (50.5 - 34.2 * a);
+        const x = lerp(startX, destinationX, a) + sceneUnit * 8 * Math.sin(pi * a);
+        const y = lerp(startY, destinationY, a);
         glow(x, y, 1.45 * sceneUnit * (1 - m / 40), "#ffb553", 0.58 * (1 - m / 36));
         circle(x, y, sceneUnit * 0.28 * (1 - m / 36), "#ffeead", 1 - m / 36);
         if (!m) spark(x, y, 2.5 * sceneUnit, 1, "#fff7e3");
@@ -798,8 +1048,9 @@ export function createCelebrationScene(canvas, photo) {
       ctx.globalAlpha = 0.66;
       ctx.strokeStyle = "#ffc176";
       ctx.stroke();
-      for (let i = 0; i < 255 * progress; i++) {
-        const a = (pi * i) / 255;
+      const points = Math.round(247 * density * frameDensity);
+      for (let i = 0; i < points * progress; i++) {
+        const a = (pi * i) / points;
         const [x, y] = heartPoint(a * sign, pulse);
         const intensity = 0.64 + 0.36 * Math.sin(i * 236.2 + age * 3.1);
         const w = (i % 3 === 0 ? 1 : 0.18) * sceneUnit;
@@ -824,39 +1075,74 @@ export function createCelebrationScene(canvas, photo) {
   }
 
   // Tamaño y renderizado de la escena
-  function resize(width, height, pixels, unit, reduced = false) {
+  function resize(width, height, pixels, unit, reduced, compactDevice) {
     sceneWidth = width;
     sceneHeight = height;
-    dpr = pixels;
     sceneUnit = unit;
     reducedMotion = reduced;
-    canvas.width = Math.round(sceneWidth * dpr);
-    canvas.height = Math.round(sceneHeight * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    density = reduced ? 0.56 : compactDevice ? 0.72 : 1;
+    canvas.width = Math.round(sceneWidth * pixels);
+    canvas.height = Math.round(sceneHeight * pixels);
+    ctx.setTransform(pixels, 0, 0, pixels, 0, 0);
     sceneTop = (sceneHeight - sceneUnit * 100) / 2;
     random = generator(27985942);
     interactiveShells = [];
     background();
     sampleYears();
   }
-  function paint(state, time, clock, age = -1) {
+
+  function openingMessage(message, opacity) {
+    const size = 6.4;
+    const lines = [];
+    let line = "";
+    ctx.save();
+    ctx.font = `${size * sceneUnit}px Saludo, serif`;
+    for (const word of message.split(" ")) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > sceneWidth * 0.83) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    lines.push(line);
+    ctx.restore();
+    lines.forEach((text, index) => {
+      title(
+        text,
+        48 + (index - (lines.length - 1) / 2) * 7.2,
+        size,
+        "Saludo",
+        opacity,
+        cream,
+        -0.13,
+      );
+    });
+  }
+
+  function paint(state, time, clock, options) {
+    const { coverAge, letterOpen, prompt, introMessage, wishAge, wishOrigin, holdProgress } =
+      options;
     clockTime = reducedMotion ? 0 : clock;
     const cover = state === "wait",
       intro = state === "intro",
       delta = time - cambioDeAnio;
-    sceneBase();
+    envelopeOrigin = undefined;
+    sceneBase(cover ? coverAge : configuracion.portada.duracion);
     if (intro && delta < -0.36) {
       ctx.globalCompositeOperation = "source-over";
-      if (time < 3.3) {
-        const v = reducedMotion ? 1 : smooth(0.05, 0.94, time) * (1 - smooth(2.7, 3.3, time));
+      if (time < inicioCuenta) {
+        const v = reducedMotion
+          ? 1
+          : smooth(0.02, 0.85, time) * (1 - smooth(2.7, inicioCuenta, time));
         if (!reducedMotion) {
-          ctx.globalAlpha = 0.98 * (1 - smooth(0, 1.3, time));
+          ctx.globalAlpha = 0.53 * (1 - smooth(0, 1.3, time));
           ctx.fillStyle = "#03040a";
           ctx.fillRect(0, 0, sceneWidth, sceneHeight);
         }
         rule(29, v);
-        title(textos.escena.sorpresa, 43, 5.48, "Saludo", v, cream, -0.15);
-        title(textos.escena.antesDeMedianoche, 52, 5.24, "Saludo", v, cream, -0.13);
+        openingMessage(introMessage, v);
         year(72, 0.63, 0.84 * v, anioAnterior);
       } else introClock(time);
       if (time > 12.7 && !reducedMotion) {
@@ -871,8 +1157,15 @@ export function createCelebrationScene(canvas, photo) {
       }
       return;
     }
-    const phase = cover ? (reducedMotion ? 0.94 : clockTime + 1.12) : reducedMotion ? 0.98 : delta;
-    fireworks(phase, cover);
+    const phase = cover ? (reducedMotion ? 1.15 : clockTime + 0.8) : reducedMotion ? 1.22 : delta;
+    const atmosphere = letterOpen
+      ? 0.38
+      : prompt
+        ? 0.45
+        : cover
+          ? 0.78 * smooth(0.66, 2.8, coverAge)
+          : 1;
+    fireworks(phase, cover, atmosphere);
     if (intro && !reducedMotion) {
       ctx.globalCompositeOperation = "lighter";
       glow(
@@ -884,47 +1177,36 @@ export function createCelebrationScene(canvas, photo) {
       );
       ctx.globalCompositeOperation = "source-over";
     }
-    evening(delta, cover, age);
-    if (age >= 0) {
+    if (cover) paintCover(coverAge);
+    else evening(delta, wishAge, prompt, letterOpen);
+    if (prompt) {
       ctx.globalCompositeOperation = "lighter";
-      wish(age);
-      ctx.globalCompositeOperation = "source-over";
-      title(
-        textos.anuncios.deseoCumplido,
-        38.2,
-        5.08,
-        "Saludo",
-        smooth(2.1, 2.8, age),
-        cream,
-        -0.12,
-      );
+      gatherWish(wishOrigin, holdProgress);
+    } else if (wishAge >= 0) {
+      ctx.globalCompositeOperation = "lighter";
+      wish(wishAge, wishOrigin);
     }
+    ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
   }
-  return { resize, paint, shoot };
-}
-
-export function animateLetter(paper, wishButton, origin) {
-  if (!paper.animate) return;
-
-  const destination = paper.getBoundingClientRect();
-  const x = origin.left + origin.width * 0.5 - destination.left - destination.width * 0.5;
-  const y = origin.top + origin.height * 0.55 - destination.top - destination.height * 0.5;
-
-  const opening = paper.animate(
-    [
-      { transform: `translate(${x}px,${y}px) rotate(12deg) scale(.13)`, opacity: 0.2 },
-      { transform: "translate(0,0) rotate(-1deg) scale(1.012)", opacity: 1, offset: 0.78 },
-      { transform: "none", opacity: 1 },
-    ],
-    { duration: 760, easing: "cubic-bezier(.22,.72,.2,1)", fill: "both" },
-  );
-  wishButton.animate(
-    [
-      { opacity: 0, transform: "translateY(10px)" },
-      { opacity: 1, transform: "translateY(0)" },
-    ],
-    { delay: 470, duration: 420, fill: "backwards" },
-  );
-  return opening;
+  return {
+    resize,
+    paint,
+    shoot,
+    setPointer(position) {
+      pointer = position;
+    },
+    setDetail(detail) {
+      frameDensity = detail;
+    },
+    lightBouquet(on) {
+      bouquetHover = on;
+    },
+    flashBouquet(time) {
+      bouquetPress = time;
+    },
+    getEnvelopeOrigin() {
+      return envelopeOrigin;
+    },
+  };
 }
