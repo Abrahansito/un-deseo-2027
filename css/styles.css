@@ -98,17 +98,42 @@ button svg {
 
 /* Cielo y controles */
 #escena {
+  --cielo-alto: #0d1027;
+  --cielo-medio: #1b152b;
+  --cielo-bajo: #100e1e;
+  --cielo-fondo: #060713;
+  --avance-portada: 0;
+  --desplazamiento-portada: 12px;
   height: 100vh;
   height: 100dvh;
   position: relative;
   overflow: hidden;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(ellipse at 85% 45%, #3b2337 0, transparent 55%),
-    radial-gradient(ellipse at 8% 20%, #252341 0, transparent 56%),
-    linear-gradient(#15152a, #0d0b19 72%, #080714);
+  background: linear-gradient(
+    var(--cielo-alto),
+    var(--cielo-medio) 35%,
+    var(--cielo-bajo) 76%,
+    var(--cielo-fondo)
+  );
   isolation: isolate;
+}
+#escena::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 19px 36px, #fff1c391 0 0.55px, transparent 1.15px),
+    radial-gradient(circle at 69px 22px, #e6d9f88a 0 0.43px, transparent 1.05px),
+    radial-gradient(circle at 44px 81px, #f7cf9285 0 0.56px, transparent 1.23px);
+  background-size:
+    133px 171px,
+    197px 123px,
+    151px 193px;
+  mask-image: radial-gradient(ellipse at center, transparent 16%, #000 72%);
+  opacity: 0.55;
 }
 #sky {
   position: absolute;
@@ -117,11 +142,6 @@ button svg {
   height: 100%;
   cursor: crosshair;
   touch-action: manipulation;
-  opacity: 0;
-  transition: opacity 0.35s var(--entrada);
-}
-.escena-lista #sky {
-  opacity: 1;
 }
 #controles {
   display: flex;
@@ -130,6 +150,10 @@ button svg {
   top: max(16px, env(safe-area-inset-top));
   right: max(18px, env(safe-area-inset-right));
   gap: 10px;
+  opacity: var(--avance-portada);
+}
+#controles[inert] button {
+  pointer-events: none;
 }
 .icono {
   width: 44px;
@@ -166,6 +190,7 @@ button svg {
 /* Portada, reloj y postal */
 #composicion {
   position: relative;
+  z-index: 2;
   pointer-events: none;
   font-size: var(--u);
   width: 100%;
@@ -175,33 +200,28 @@ button svg {
 #composicion button:not(:disabled) {
   pointer-events: auto;
 }
-#bienvenida {
+#portada[inert] button {
+  pointer-events: none;
+}
+.postal-respaldo {
   position: absolute;
-  top: 8em;
+  z-index: 2;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
-  display: grid;
-  justify-items: center;
-  gap: 0.25em;
-  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  width: min(88%, 38rem);
+  text-align: center;
 }
-#bienvenida span {
+.postal-respaldo h2 {
   font:
-    400 6.85em/1 Saludo,
+    400 clamp(36px, 9vw, 66px)/1.04 Saludo,
     Georgia,
     serif;
 }
-#bienvenida strong {
+.postal-respaldo p {
   color: var(--dorado);
-  font:
-    400 15em/0.83 Anio,
-    Georgia,
-    serif;
-  letter-spacing: -0.04em;
-  text-shadow: 0 4px 52px #f8bd6d51;
-}
-.escena-lista #bienvenida {
-  visibility: hidden;
+  line-height: 1.5;
+  margin-top: 0.6em;
 }
 #portada,
 #acciones,
@@ -222,22 +242,12 @@ button svg {
 }
 #portada {
   top: 69.7em;
+  opacity: var(--avance-portada);
+  transform: translate(-50%, var(--desplazamiento-portada));
+  font-family: var(--tipo-controles, Interfaz), system-ui, sans-serif;
 }
 #portada.despues {
   top: 73.4em;
-}
-.portada-cine #portada:not(:focus-within) {
-  animation: entraPortada 1.13s 2.67s var(--entrada) both;
-}
-@keyframes entraPortada {
-  from {
-    opacity: 0.78;
-    transform: translate(-50%, 0.8em);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
 }
 #mensajePortada,
 #mensajeCelebracion {
@@ -250,6 +260,9 @@ button svg {
   text-shadow:
     0 2px 12px #0b0612,
     0 1px 4px #0b0612;
+}
+#mensajePortada {
+  font-family: var(--tipo-mensaje, Saludo), Georgia, serif;
 }
 #mensajeCelebracion {
   top: 82%;
@@ -311,7 +324,7 @@ button svg {
 .ventanaTiempo b {
   display: block;
   font:
-    400 clamp(23px, 3.1em, 35px)/1.07 Anio,
+    400 clamp(23px, 3.1em, 35px)/1.07 var(--tipo-cifras, Anio),
     Georgia,
     serif;
   font-variant-numeric: lining-nums tabular-nums;
@@ -320,13 +333,14 @@ button svg {
 }
 .unidadTiempo small {
   font:
-    400 clamp(9px, 0.95em, 11px)/1.28 Interfaz,
+    400 clamp(9px, 0.95em, 11px)/1.28 var(--tipo-controles, Interfaz),
     system-ui,
     sans-serif;
   letter-spacing: 0.035em;
   color: #e9c69d;
 }
 #portada .boton {
+  font-family: var(--tipo-controles, Interfaz), system-ui, sans-serif;
   margin-top: clamp(11px, 1.6em, 18px);
 }
 #espera {

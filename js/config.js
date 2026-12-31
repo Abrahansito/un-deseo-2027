@@ -13,13 +13,22 @@ const anio = 2027;
 const anioAnterior = String(anio - 1);
 const anioNuevo = String(anio);
 const titulo = `Un deseo para ${anioNuevo}`;
+const duracionPortada = 3.8;
 
 export const configuracion = {
   // La medianoche en Perú corresponde a UTC−05:00.
   medianoche: `${anioNuevo}-01-01T00:00:00-05:00`,
   anioAnterior,
   anioNuevo,
-  portada: { duracion: 3.8 },
+  portada: {
+    duracion: duracionPortada,
+    cielo: [0, 0.5],
+    titulo: [0.5, 1.2],
+    cifras: [1, 2.2],
+    retrato: [1.5, 2.8],
+    fuegos: [2.3, 3.2],
+    controles: [2.7, duracionPortada],
+  },
   intro: {
     inicioCuenta: 3.3,
     cambioDeAnio: 13.3,
