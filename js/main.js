@@ -56,7 +56,11 @@ const letter = createLetter(
   },
 );
 const gesture = createWishGesture(star, byId("cargaDeseo"), sendWish);
-const stateTitles = { wait: textos.titulo, intro: textos.tituloIntro, card: textos.tituloPostal };
+const stateTitles = {
+  wait: `${textos.escena.portada}. ${configuracion.anioNuevo}`,
+  intro: textos.tituloIntro,
+  card: textos.tituloPostal,
+};
 
 let state = "wait";
 let reducedMotion = motionPreference.matches;
@@ -86,7 +90,6 @@ let lowerDetail = false;
 
 function fillContent() {
   document.title = textos.titulo;
-  document.querySelector(".fechaLocal").textContent = textos.zonaHoraria;
   document.querySelector(".fecha").textContent = textos.fechaCarta;
   byId("reloj").setAttribute("aria-label", textos.bloqueo.esperandoHora);
   byId("detalleBloqueo").textContent = textos.bloqueo.detalle;
